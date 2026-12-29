@@ -230,7 +230,7 @@ function setupPages() {
   prev.ariaLabel = '上一页'; next.ariaLabel = '下一页'
   const zoom = btn('放大', () => { zoom.textContent = view.classList.toggle('zoom') ? '缩小' : '放大' })
   const view = el('div', { className: 'sheet' }, note, img)
-  const box = el('dialog', { className: 'book', lang: 'zh-CN' }, el('div', { className: 'tools' }, btn('返回', () => box.close()), title, prev, next, zoom), view)
+  const box = el('dialog', { className: 'scan', lang: 'zh-CN' }, el('div', { className: 'tools' }, btn('返回', () => box.close()), title, prev, next, zoom), view)
   let at = 0, from = 0, turn = 0, url
   async function show(i) {
     at = i
