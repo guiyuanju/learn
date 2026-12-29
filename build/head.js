@@ -1,0 +1,1 @@
+(function(){var h=location.hash,r=document.documentElement,m,z;if(/^#ink\b/.test(h))try{localStorage.setItem('learn.mode','ink')}catch(e){r.className='ink'}try{m=localStorage.getItem('learn.mode');z=localStorage.getItem('learn.size')}catch(e){}if(m)r.className=m;if(z)r.style.setProperty('--size',z);r.classList.add('js')})()

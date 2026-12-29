@@ -5,7 +5,7 @@ description: 为《投资的世界》撰写、审阅、修复章节的标准流�
 
 # 章节编写 → 审阅 → 修复 流程
 
-本书的读者、写作原则、章节结构见 `docs/guide.md`，目录见 `docs/outline.md`。每次开始前先读这两个文件，以及与目标章节相邻的已完成章节，保持风格和交叉引用一致。
+本书的读者、写作原则、章节结构见 `content/investment/guide.md`，目录见 `content/investment/outline.md`。每次开始前先读这两个文件，以及与目标章节相邻的已完成章节，保持风格和交叉引用一致。
 
 参数：用户指定的部分或章节（例如“第二部分”、“第 6–9 章”）。
 
@@ -13,8 +13,8 @@ description: 为《投资的世界》撰写、审阅、修复章节的标准流�
 
 对每一章：
 
-1. **确认范围**：从 `docs/outline.md` 读取本章的小节列表和计划案例；占位文件是 `docs/partXX/chYY.md`（含“本章正文撰写中”）。如果需要修改目录（增删小节），先改 `outline.md`，再运行 `npm run sync`（不会覆盖已写好的章节）。
-2. **按固定结构写**（参照 `docs/part01/ch01.md`）：
+1. **确认范围**：从 `content/investment/outline.md` 读取本章的小节列表和计划案例；占位文件是 `content/investment/partXX/chYY.md`（含“本章正文撰写中”）。如果需要修改目录（增删小节），先改 `outline.md`，再运行 `npm run sync`（不会覆盖已写好的章节）。
+2. **按固定结构写**（参照 `content/investment/part01/ch01.md`）：
    - 标题行 `# 第N章 标题 难度标记`，下一行 `> 第X部分 · 部分名`
    - `::: tip 学习目标`
    - 按目录的小节逐节写：概念 → 数值例子 → 真实案例

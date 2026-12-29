@@ -1,0 +1,245 @@
+import { merge, same, deriveKey, importKey, keyToHash, openVault, unb64, Remote } from './sync.js'
+
+const BASE = '/learn'
+const root = document.documentElement, body = document.body
+const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)]
+const page = body.dataset.page, chapter = body.dataset.id
+const ink = () => root.classList.contains('ink')
+const store = {
+  get(k) { try { return localStorage.getItem(k) } catch { return null } },
+  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v) } catch {} },
+}
+
+/* ---- 进度 ---- */
+let state = merge({}, {})
+const loadLocal = () => { try { state = merge(JSON.parse(store.get('learn.progress') ?? '{}'), state) } catch {} }
+const saveLocal = () => { loadLocal(); store.set('learn.progress', JSON.stringify(state)) }
+loadLocal()
+const isRead = id => state.items[id]?.r === 1
+
+let books
+const loadBooks = async () => books ??= await (await fetch(`${BASE}/books.json`)).json()
+
+async function render() {
+  const done = $('[data-done]')
+  if (done) {
+    done.hidden = false
+    done.textContent = isRead(chapter) ? '已读完（点击取消）' : '标记为读完'
+    done.setAttribute('aria-pressed', isRead(chapter))
+  }
+  $$('.chapters [data-id]').forEach(li => li.classList.toggle('is-read', isRead(li.dataset.id)))
+  const cards = $$('[data-book]')
+  if (!cards.length) return dispatchEvent(new Event('learn:relayout'))
+  await loadBooks()
+  for (const el of cards) {
+    const list = books[el.dataset.book], n = list.filter(c => isRead(c.id)).length
+    const last = list.find(c => c.id === state.last[el.dataset.book]?.id)
+    $('[data-sum]', el).textContent = `读完 ${n} / ${list.length} 章`
+    const bar = $('progress', el); if (bar) bar.value = n
+    const go = $('[data-resume]', el)
+    if (go && (last || n)) {
+      // 上次那章已读完时，接着读它后面第一个没读的。
+      const from = last ? list.indexOf(last) : 0
+      const next = last && !isRead(last.id) ? last : list.slice(from).find(c => !isRead(c.id)) ?? list.find(c => !isRead(c.id))
+      go.textContent = next ? `继续：${next.title}` : '全部读完'
+      go.href = `${BASE}/${(next ?? list[0]).id}`
+    }
+  }
+  dispatchEvent(new Event('learn:relayout'))
+}
+
+/* ---- 解锁：密钥存 IndexedDB，不可导出 ---- */
+const idb = (mode, fn) => new Promise((ok, no) => {
+  const open = indexedDB.open('learn', 1)
+  open.onupgradeneeded = () => open.result.createObjectStore('keys')
+  open.onerror = () => no(open.error)
+  open.onsuccess = () => {
+    const tx = open.result.transaction('keys', mode), r = fn(tx.objectStore('keys'))
+    tx.oncomplete = () => { open.result.close(); ok(r.result) }
+    tx.onerror = () => no(tx.error)
+  }
+})
+let vault, remote, secret
+const loadVault = async () => {
+  const r = await fetch(`${BASE}/vault.json`, { cache: 'no-cache' })
+  return vault = r.ok ? await r.json() : null
+}
+async function unlock(key) {
+  secret = await openVault(vault, key)
+  remote = new Remote(secret)
+}
+async function restore() {
+  const k = location.hash.match(/[#&]k=([\w-]+)/)?.[1]
+  const key = k ? await importKey(unb64(k)) : await idb('readonly', s => s.get('key')).catch(() => null)
+  if (!key || !await loadVault()) return
+  await unlock(key)
+  if (k) await idb('readwrite', s => s.put(key, 'key')).catch(() => {})
+}
+
+let status = ''
+const say = s => { status = s; const el = $('[data-sync-state]'); if (el) el.textContent = s }
+let running, again, wantLast = false
+// withLast：连「上次读到」也写回去。只打开页面时不写，免得每次打开都产生 commit。
+async function sync(withLast = false) {
+  if (!remote) return
+  wantLast ||= withLast
+  if (running) { again = true; return running }
+  running = (async () => {
+    do {
+      again = false
+      try {
+        const before = state, last = wantLast
+        wantLast = false
+        state = merge(await remote.sync(state, last), state)
+        saveLocal()
+        if (!same(before, state)) await render()
+        say('已同步。')
+      } catch (e) {
+        say(/401|403/.test(e.message) ? 'GitHub 拒绝了访问：token 可能已过期，需要重新生成。' : `暂时无法同步（${e.message}），进度已存在本地。`)
+      }
+    } while (again)
+  })()
+  await running
+  running = null
+}
+
+/* ---- 章节页 ---- */
+if (page === 'chapter') {
+  const touch = () => { state.last[chapter.split('/')[0]] = { id: chapter, t: Date.now() }; saveLocal() }
+  touch()
+  // 停留一会儿才算在读，免得随手翻章节也提交；墨水屏上只在标记读完时联网写入。
+  setTimeout(() => { if (!ink()) sync(true) }, 20000)
+  $('[data-done]').addEventListener('click', () => {
+    state.items[chapter] = { r: isRead(chapter) ? 0 : 1, t: Date.now() }
+    touch(); render(); sync(true)
+  })
+}
+
+/* ---- 墨水屏：分栏排版，整页翻 ---- */
+const read = $('main.read')
+let pageNo, pages = 1
+function setupInk() {
+  if (!ink() || !read) return
+  pageNo = document.createElement('div')
+  pageNo.className = 'page-no'
+  body.append(pageNo)
+  const step = () => read.clientWidth + parseFloat(getComputedStyle(read).columnGap)
+  const at = () => Math.round(read.scrollLeft / step())
+  // 总页数每次现算：字体和公式稳定前后，分栏数会变。
+  const go = n => {
+    measure()
+    read.scrollLeft = Math.max(0, Math.min(n, pages - 1)) * step()
+    pageNo.textContent = `${at() + 1} / ${pages}`
+    if (chapter) store.set(`learn.at.${chapter}`, (at() / pages).toFixed(4))
+  }
+  const measure = () => { pages = Math.max(1, Math.round((read.scrollWidth + parseFloat(getComputedStyle(read).columnGap)) / step())) }
+  const fit = () => {
+    // 放不下的宽表改成逐行的卡片，每格带上表头。
+    for (const t of $$('table', read)) {
+      t.classList.remove('stack')
+      if (t.offsetWidth <= read.clientWidth + 1) continue
+      const heads = $$('thead th', t).map(h => h.textContent)
+      $$('tbody tr', t).forEach(tr => [...tr.cells].forEach((c, i) => { c.dataset.th = heads[i] ?? '' }))
+      t.classList.add('stack')
+    }
+    // 字符画不能折行，放不下就缩小。
+    for (const pre of $$('pre', read)) {
+      pre.style.fontSize = ''
+      const r = pre.clientWidth / pre.scrollWidth
+      if (r < 1) pre.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(pre).fontSize) * r * 10) / 10}px`
+    }
+  }
+  const relayout = frac => { fit(); measure(); go(Math.round(frac * pages)) }
+  const toAnchor = () => {
+    const el = location.hash.length > 1 && document.getElementById(location.hash.slice(1))
+    if (!el) return false
+    go(Math.floor((el.getBoundingClientRect().left - read.getBoundingClientRect().left + read.scrollLeft + 1) / step()))
+    return true
+  }
+  let started = false
+  const start = () => { started = true; relayout(chapter ? Number(store.get(`learn.at.${chapter}`)) || 0 : 0); toAnchor() }
+  document.fonts.ready.then(start)
+  const settle = () => requestAnimationFrame(() => dispatchEvent(new Event('learn:relayout')))
+  document.readyState === 'complete' ? settle() : addEventListener('load', settle)
+  addEventListener('hashchange', toAnchor)
+  read.addEventListener('toggle', () => { const n = at(); fit(); measure(); go(n) }, true)
+  let w = innerWidth, h = innerHeight
+  addEventListener('resize', () => { if (w !== innerWidth || h !== innerHeight) { const f = at() / pages; w = innerWidth; h = innerHeight; relayout(f) } })
+  addEventListener('learn:relayout', () => { if (started) { const n = at(); fit(); measure(); go(n) } })
+  addEventListener('click', e => {
+    if (e.target.closest('a,button,summary,input,.bar') || !getSelection().isCollapsed) return
+    go(at() + (e.clientX < innerWidth / 3 ? -1 : 1))
+  })
+  addEventListener('keydown', e => {
+    if (e.target.closest('input')) return
+    const d = { ArrowRight: 1, PageDown: 1, ' ': 1, ArrowLeft: -1, PageUp: -1 }[e.key]
+    if (d) { e.preventDefault(); go(at() + d) }
+  })
+}
+
+/* ---- 设置 ---- */
+async function settings() {
+  $$('[data-mode]').forEach(b => {
+    b.setAttribute('aria-pressed', (store.get('learn.mode') ?? '') === b.dataset.mode)
+    b.addEventListener('click', () => { store.set('learn.mode', b.dataset.mode || null); location.reload() })
+  })
+  $$('[data-size]').forEach(b => b.addEventListener('click', () => {
+    const n = Math.min(1.6, Math.max(0.8, (Number(store.get('learn.size')) || 1) + Number(b.dataset.size) * 0.1)).toFixed(1)
+    store.set('learn.size', n); root.style.setProperty('--size', n); dispatchEvent(new Event('learn:relayout'))
+  }))
+  const form = $('[data-unlock]'), lock = $('[data-lock]')
+  const show = () => {
+    form.hidden = !vault || !!remote; lock.hidden = !remote
+    if (!vault) say('还没有设置同步，进度只存在这台设备上。')
+    else if (!remote) say('输入密码后，这台设备会同步进度，并能打开加密的资料。')
+    else if (!status) say('已解锁，正在同步……')
+    dispatchEvent(new Event('learn:relayout'))
+  }
+  form.addEventListener('submit', async e => {
+    e.preventDefault()
+    say('正在解锁……')
+    try {
+      const raw = await deriveKey(vault, form.p.value), key = await importKey(raw)
+      await unlock(key)
+      await idb('readwrite', s => s.put(key, 'key')).catch(() => {})
+      form.reset()
+      if (ink()) { $('[data-pin]').hidden = false; $('[data-pin-link]').href = `${BASE}/#ink&k=${keyToHash(raw)}` }
+      show(); await sync()
+    } catch { say('密码不对。') }
+  })
+  lock.addEventListener('click', async () => {
+    await idb('readwrite', s => s.delete('key')); remote = secret = null; status = ''; show()
+  })
+  if (!vault) await loadVault().catch(() => {})
+  show()
+}
+
+/* ---- 搜索 ---- */
+async function searchPage() {
+  const q = $('[data-q]'), out = $('[data-results]')
+  const pf = await import(`${BASE}/pagefind/pagefind.js`)
+  let turn = 0
+  const run = async () => {
+    const mine = ++turn, r = await pf.search(q.value.trim())
+    const hits = await Promise.all((r?.results ?? []).slice(0, 20).map(x => x.data()))
+    if (mine !== turn) return
+    out.replaceChildren(...hits.map(h => {
+      const li = document.createElement('li'), a = document.createElement('a'), p = document.createElement('p')
+      a.href = h.url.replace(/\.html$/, ''); a.textContent = h.meta.title
+      p.innerHTML = h.excerpt // 来自构建时的公开正文，不含进度等外部数据
+      li.append(a, p); return li
+    }))
+    if (!hits.length && q.value.trim()) out.replaceChildren(Object.assign(document.createElement('li'), { textContent: '没有找到。' }))
+  }
+  let timer
+  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200) })
+}
+
+setupInk()
+render()
+if (page === 'search') searchPage()
+await restore().catch(() => {})
+if (page === 'settings') settings()
+sync()
+addEventListener('online', () => sync())
+addEventListener('pageshow', e => { if (e.persisted) { loadLocal(); render(); sync() } })

@@ -1,40 +1,31 @@
-# 投资的世界
+# learn
 
-面向初学者的中文投资书籍，用 VitePress 构建，发布在 GitHub Pages：https://guiyuanju.github.io/investment-book/
+个人学习入口，静态站：https://guiyuanju.github.io/learn/ 。领域、章节和阅读进度都在这里，没有后端。
 
 ## 结构
 
-- `docs/outline.md`：全书目录（唯一的目录来源）。章节链接格式 `### [第N章 标题](/partXX/chYY) 难度`。
-- `docs/guide.md`：读者定位、章节结构、写作原则。写作前必读。
-- `docs/partXX/chYY.md`：章节正文。未写的章节是占位文件（含“本章正文撰写中”）。
-- `scripts/sync_outline.py`：根据 `outline.md` 生成 `docs/.vitepress/sidebar.json`，并为缺失的章节创建占位文件，不覆盖已有内容。
-- `.github/workflows/deploy.yml`：推送到 `main` 后自动构建并部署到 GitHub Pages。
+- `topics.json`：领域和其中的书，手改。
+- `content/<书 id>/`：正文 Markdown。`outline.md` 是这本书唯一的目录来源，章节行的格式是 `### [第N章 标题](/partXX/chYY) 难度`，没有难度标记的行（附录）不计入进度。
+- `build/build.mjs`：把 `content/` 生成为 `dist/`；有死链或目录里有缺文件的章节就报错。支持的写法：标准 Markdown、`::: tip|info|warning|details`、`$...$` 公式。
+- `assets/app.js`、`assets/sync.js`、`assets/style.css`：前端，不用框架。
+- `build/vault.mjs`：把 GitHub token 和内容密钥用密码加密成 `vault.json`，只由用户在自己的终端里运行。
+- 推送到 `main` 后由 `.github/workflows/deploy.yml` 测试、构建、发布。
 
 ## 命令
 
-- `npm run dev`：本地预览
-- `npm run build`：构建（会检查死链，提交前必须通过）
-- `npm run sync`：修改 `outline.md` 后同步侧边栏和占位文件
+`npm run dev` 本地预览，`npm run build` 构建，`npm test` 测试同步和加密，`npm run sync` 为 `outline.md` 里的新章节建占位文件。
 
-## 写作与审阅
+## 约束
 
-撰写、审阅、修复章节时，使用 `write-chapters` skill（`.claude/skills/write-chapters/`）。要点：
+- 仓库是公开的：明文的 token、密码和有版权的正文不能提交，历史里也不行。加密过的 `vault.json` 可以提交。
+- 正文页面不依赖 JS。Kindle（2026 Paperwhite，固件 5.20.3）是 Chromium 144，关了 JIT 所以没有 WebAssembly，固定 2 倍缩放，按屏幕分辨率算约 632 px 宽；浏览器标识里没有 Kindle，所以墨水屏模式靠网址 `#ink` 或设置页打开，不自动识别。
+- Kindle 关掉浏览器后本地数据是否保留没有确认，所以密钥可以放在网址 `#ink&k=` 里，靠「固定到主屏幕」保存。
+- 进度存在 private 仓库 `learn-data` 的 `progress.json`，每章一条、较新的优先。远端内容当不可信数据处理：只接受 `sync.js` 里 `merge` 认识的字段，不当 HTML 渲染。
+- 页面不引第三方脚本：同域的脚本能读到解锁后的 token。
+
+## 投资的世界（`content/investment/`）
+
+面向初学者的中文投资书，55 章和附录 A–D 都已完成并审阅过。撰写、审阅、修复章节用 `write-chapters` skill；写作前必读 `content/investment/guide.md`。
 
 - 读者生活在日本、读中文；日中美三个市场都覆盖，日本优先。
 - 概念正确第一：所有数字用 python3 重算；2024 年以后的数据和不确定的事实必须联网核实。
-- 每批章节写完后，每章派一个 subagent 并行审阅，汇总后让用户选择采纳的级别，再修复。
-
-## 进度
-
-- 第一部分（第 1–5 章）：已完成，已审阅并修复。
-- 第二部分（第 6–14 章）：已完成，已审阅并修复（2026-10）。
-- 第三部分（第 15–20 章）：已完成，已审阅并修复（2026-10）。
-- 第四部分（第 21–23 章）：已完成，已审阅并修复（2026-10）。
-- 第五部分（第 24–28 章）：已完成，已审阅并修复（2026-10）。
-- 第六部分（第 29–32 章）：已完成，已审阅并修复（2026-10）。
-- 第七部分（第 33–39 章）：已完成，已审阅并修复（2026-10）。
-- 第八部分（第 40–44 章）：已完成，已审阅并修复（2026-10）。
-- 第九部分（第 45–47 章）：已完成，已审阅并修复（2026-10）。
-- 第十部分（第 48–51 章）：已完成，已审阅并修复（2026-10）。
-- 第十一部分（第 52–55 章）：已完成，已审阅并修复（2026-10）。
-- 附录 A–D：已完成，已审阅并修复（2026-10）。

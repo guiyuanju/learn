@@ -1,20 +1,12 @@
-# 投资的世界
+# learn
 
-写给初学者的投资通识：从第一性原理出发，借日中美三个市场的真实历史理解投资，建立自己的投资世界观与方法论。
+个人学习入口：https://guiyuanju.github.io/learn/
 
-📖 在线阅读：https://guiyuanju.github.io/investment-book/
-
-## 本地预览
+静态站，手机、电脑和 Kindle 都能读；Kindle 用 https://guiyuanju.github.io/learn/#ink 进入整页翻的墨水屏模式。
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-## 目录
-
-见 [docs/outline.md](docs/outline.md)。
-
-## 免责声明
-
-本书仅用于知识普及和教育目的，不构成任何投资建议。
+结构和约束见 [CLAUDE.md](CLAUDE.md)。《投资的世界》仅供学习交流，不构成任何投资建议。
