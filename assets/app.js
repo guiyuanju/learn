@@ -1,4 +1,4 @@
-import { merge, same, deriveKey, importKey, keyToHash, openVault, unb64, Remote } from './sync.js'
+import { merge, same, deriveKey, importKey, keyToHash, openVault, openSealed, unb64, Remote } from './sync.js'
 
 const BASE = '/learn'
 const root = document.documentElement, body = document.body
@@ -130,7 +130,7 @@ function setupInk() {
     measure()
     read.scrollLeft = Math.max(0, Math.min(n, pages - 1)) * step()
     pageNo.textContent = `${at() + 1} / ${pages}`
-    if (chapter) store.set(`learn.at.${chapter}`, (at() / pages).toFixed(4))
+    if (chapter && !$('[data-sealed]')) store.set(`learn.at.${chapter}`, (at() / pages).toFixed(4))
   }
   const measure = () => { pages = Math.max(1, Math.round((read.scrollWidth + parseFloat(getComputedStyle(read).columnGap)) / step())) }
   const fit = () => {
@@ -143,7 +143,7 @@ function setupInk() {
       t.classList.add('stack')
     }
     // 字符画不能折行，放不下就缩小。
-    for (const pre of $$('pre', read)) {
+    for (const pre of $$('pre, .rule', read)) {
       pre.style.fontSize = ''
       const r = pre.clientWidth / pre.scrollWidth
       if (r < 1) pre.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(pre).fontSize) * r * 10) / 10}px`
@@ -159,6 +159,7 @@ function setupInk() {
   let started = false
   const start = () => { started = true; relayout(chapter ? Number(store.get(`learn.at.${chapter}`)) || 0 : 0); toAnchor() }
   document.fonts.ready.then(start)
+  addEventListener('learn:content', start)
   const settle = () => requestAnimationFrame(() => dispatchEvent(new Event('learn:relayout')))
   document.readyState === 'complete' ? settle() : addEventListener('load', settle)
   addEventListener('hashchange', toAnchor)
@@ -175,6 +176,30 @@ function setupInk() {
     const d = { ArrowRight: 1, PageDown: 1, ' ': 1, ArrowLeft: -1, PageUp: -1 }[e.key]
     if (d) { e.preventDefault(); go(at() + d) }
   })
+}
+
+/* ---- 加密的正文 ---- */
+async function openPage() {
+  const box = $('[data-sealed]')
+  if (!box) return
+  const state = $('[data-sealed-state]', box)
+  if (!secret) {
+    const a = Object.assign(document.createElement('a'), { href: `${BASE}/settings`, textContent: '输入密码解锁' })
+    a.addEventListener('click', () => { try { sessionStorage.setItem('learn.next', location.pathname) } catch {} })
+    state.replaceChildren('这一章是加密的。', a)
+    return
+  }
+  state.textContent = '正在打开……'
+  try {
+    const r = await fetch(box.dataset.sealed)
+    if (!r.ok) throw new Error(r.status)
+    // AES-GCM 验证过来源，内容就是自己加密的那一份，可以当 HTML 用。
+    const t = document.createElement('template')
+    t.innerHTML = await openSealed(await r.arrayBuffer(), secret.cek)
+    box.replaceWith(t.content)
+    dispatchEvent(new Event('learn:content'))
+    if (!ink() && location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView()
+  } catch (e) { state.textContent = `打不开这一章（${e.message}）。` }
 }
 
 /* ---- 设置 ---- */
@@ -204,6 +229,9 @@ async function settings() {
       await idb('readwrite', s => s.put(key, 'key')).catch(() => {})
       form.reset()
       if (ink()) { $('[data-pin]').hidden = false; $('[data-pin-link]').href = `${BASE}/#ink&k=${keyToHash(raw)}` }
+      let next
+      try { next = sessionStorage.getItem('learn.next'); sessionStorage.removeItem('learn.next') } catch {}
+      if (next?.startsWith(`${BASE}/`) && !ink()) return location.assign(next)
       show(); await sync()
     } catch { say('密码不对。') }
   })
@@ -240,6 +268,7 @@ setupInk()
 render()
 if (page === 'search') searchPage()
 await restore().catch(() => {})
+openPage()
 if (page === 'settings') settings()
 sync()
 addEventListener('online', () => sync())

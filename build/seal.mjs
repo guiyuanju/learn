@@ -1,0 +1,26 @@
+// npm run seal -- <书 id> <明文目录>：把仓库外的 chNN.html 压缩、加密成 content/<书 id>/chNN.bin。
+// 内容密钥由 npm run vault 存在钥匙串里；浏览器解锁 vault.json 后得到同一把。
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { gzipSync } from 'node:zlib'
+import { unb64 } from '../assets/sync.js'
+import { encrypt } from './crypt.mjs'
+
+const [book, dir, ...only] = process.argv.slice(2)
+const src = resolve(process.env.INIT_CWD ?? '.', dir), out = join(import.meta.dirname, '../content', book)
+const key = unb64(execFileSync('security', ['find-generic-password', '-a', 'learn', '-s', 'learn-content-key', '-w']).toString().trim())
+mkdirSync(out, { recursive: true })
+const index = join(out, 'book.json')
+const chapters = existsSync(index) ? JSON.parse(readFileSync(index, 'utf8')) : []
+for (const f of readdirSync(src).filter(f => /^ch\d+\.html$/.test(f) && (!only.length || only.includes(f.slice(0, -5)))).sort()) {
+  const path = f.slice(0, -5), html = readFileSync(join(src, f), 'utf8')
+  const title = html.match(/^<h1>(.*?)<\/h1>/)[1]
+  const { iv, data } = await encrypt(key, gzipSync(html, { level: 9 }))
+  writeFileSync(join(out, `${path}.bin`), Buffer.concat([iv, data]))
+  const old = chapters.find(c => c.path === path)
+  old ? old.title = title : chapters.push({ path, title })
+  console.log(`${path} ${title} ${html.length} → ${data.length + 12}`)
+}
+chapters.sort((a, b) => a.path < b.path ? -1 : 1)
+writeFileSync(index, JSON.stringify(chapters, null, 1) + '\n')

@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { b64, deriveKey, importKey, merge, openVault, Remote } from '../assets/sync.js'
-import { makePassword, makeVault } from './crypt.mjs'
+import { randomBytes } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
+import { b64, deriveKey, importKey, merge, openSealed, openVault, Remote } from '../assets/sync.js'
+import { encrypt, makePassword, makeVault } from './crypt.mjs'
 
 test('merge keeps the newer record per key and drops malformed data', () => {
   const a = { items: { x: { r: 1, t: 1 }, y: { r: 1, t: 5 } }, last: { b: { id: 'x', t: 1 } } }
@@ -50,4 +52,12 @@ test('sync without withLast does not write for a changed last-read position alon
   const local = { ...item('x', 1), last: { b: { id: 'x', t: 9 } } }
   await r.sync(local, false); assert.equal(g.puts, 0)
   await r.sync(local, true); assert.equal(g.puts, 1)
+})
+
+test('a sealed chapter opens with the content key and nothing else', async () => {
+  const cek = randomBytes(32), html = '<p>Γ ⊢ t : T</p>'.repeat(50)
+  const { iv, data } = await encrypt(cek, gzipSync(html))
+  const file = new Uint8Array(Buffer.concat([iv, data])).buffer
+  assert.equal(await openSealed(file, b64(cek)), html)
+  await assert.rejects(openSealed(file, b64(randomBytes(32))))
 })

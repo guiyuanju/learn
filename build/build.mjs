@@ -102,7 +102,48 @@ const bar = (left, right = '') => `<header class="bar"><nav>${left}</nav><nav>${
 const home = `<a href="${BASE}/">学习</a>`
 const search = `<a class="no-ink" href="${BASE}/search">搜索</a>`
 
+const link = (book, c, cls, label) => c ? `<a class="${cls}" href="${BASE}/${book.id}/${c.path}"><small>${label}</small>${esc(c.title)}</a>` : '<span></span>'
+const footer = (book, chapters, i) => `<footer class="end">
+<button type="button" class="done" data-done hidden>标记为读完</button>
+<nav class="around">${link(book, chapters[i - 1], 'prev', '上一章')}${link(book, chapters[i + 1], 'next', '下一章')}</nav>
+</footer>`
+const bookBar = book => bar(`${home}<a href="${BASE}/${book.id}/">${esc(book.title)}</a>`, search)
+
+// 有版权的书：仓库里只有密文，页面是空壳，由 app.js 解锁后填入正文。
+function buildSealed(book) {
+  const dir = join(ROOT, 'content', book.id)
+  const stray = readdirSync(dir).filter(f => f !== 'book.json' && !f.endsWith('.bin'))
+  if (stray.length) throw new Error(`content/${book.id} 只能放密文，多了：${stray}`)
+  const chapters = JSON.parse(read(`content/${book.id}/book.json`))
+  chapters.forEach((c, i) => {
+    page(`${book.id}/${c.path}`, {
+      title: `${c.title} | ${book.title}`,
+      attrs: `data-page="chapter" data-id="${book.id}/${c.path}"`,
+      body: `${bookBar(book)}
+<main class="read" lang="en">
+<div data-sealed="${BASE}/${book.id}/${c.path}.bin"><h1>${esc(c.title)}</h1>
+<p lang="zh-CN" data-sealed-state>这一章是加密的，需要 JavaScript 才能打开。</p></div>
+${footer(book, chapters, i).replace('<footer', '<footer lang="zh-CN"')}
+</main>`,
+    })
+    cpSync(join(dir, `${c.path}.bin`), join(DIST, book.id, `${c.path}.bin`))
+  })
+  page(`${book.id}/index`, {
+    title: book.title,
+    attrs: `data-page="book" data-book="${book.id}"`,
+    body: `${bar(home, search)}
+<main class="read">
+<h1>${esc(book.title)}</h1>
+<p>${esc(book.note)}</p>
+<p class="sum" data-sum></p>
+<ul class="chapters">${chapters.map(c => `<li data-id="${book.id}/${c.path}"><a href="${BASE}/${book.id}/${c.path}">${esc(c.title)}</a></li>`).join('\n')}</ul>
+</main>`,
+  })
+  return { ...book, chapters: chapters.map(c => ({ id: `${book.id}/${c.path}`, title: c.title })) }
+}
+
 function buildBook(book) {
+  if (book.sealed) return buildSealed(book)
   const md = markdown(book.id)
   const parts = parseOutline(book.id)
   const chapters = parts.flatMap(p => p.items).filter(c => !c.extra)
@@ -117,16 +158,12 @@ function buildBook(book) {
     for (const l of env.links) if (!pages.includes(l.slice(1).split('#')[0])) dead.push(`${p}: ${l}`)
     const i = chapters.findIndex(c => c.path === p)
     const toc = env.toc.filter(t => t.tag === 'h2')
-    const link = (c, cls, label) => c ? `<a class="${cls}" href="${BASE}/${book.id}/${c.path}"><small>${label}</small>${esc(c.title)}</a>` : '<span></span>'
-    const foot = i < 0 ? '' : `<footer class="end">
-<button type="button" class="done" data-done hidden>标记为读完</button>
-<nav class="around">${link(chapters[i - 1], 'prev', '上一章')}${link(chapters[i + 1], 'next', '下一章')}</nav>
-</footer>`
+    const foot = i < 0 ? '' : footer(book, chapters, i)
     page(`${book.id}/${p}`, {
       title: `${h1.title} | ${book.title}`,
       index: true,
       attrs: i < 0 ? 'data-page="text"' : `data-page="chapter" data-id="${book.id}/${p}"`,
-      body: `${bar(`${home}<a href="${BASE}/${book.id}/">${esc(book.title)}</a>`, search)}
+      body: `${bookBar(book)}
 <main class="read">
 ${html.replace('<h1>', `<h1 data-pagefind-meta="title:${esc(h1.title)}">`).replace('</h1>', `${h1.level ? `<span class="level">${h1.level}</span>` : ''}</h1>${toc.length > 2 ? `
 <details class="toc" data-pagefind-ignore><summary>本页内容</summary><ul>${toc.map(t => `<li><a href="#${t.id}">${esc(t.text)}</a></li>`).join('')}</ul></details>` : ''}`)}

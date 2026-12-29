@@ -32,6 +32,13 @@ export async function openVault(vault, key) {
   return JSON.parse(dec.decode(plain))
 }
 
+// 正文：12 字节 iv + AES-GCM(gzip(html))。
+export async function openSealed(buf, cek) {
+  const key = await importKey(unb64(cek))
+  const zip = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12))
+  return new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+}
+
 export class Remote {
   constructor({ repo, token }, fetcher = (...a) => fetch(...a)) {
     this.url = `https://api.github.com/repos/${repo}/contents/progress.json`

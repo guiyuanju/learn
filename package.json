@@ -6,6 +6,7 @@
     "build": "node build/build.mjs && pagefind --site dist --silent",
     "dev": "npm run build && node build/serve.mjs",
     "sync": "python3 build/sync_outline.py",
+    "seal": "node build/seal.mjs",
     "vault": "node build/vault.mjs",
     "test": "node --test build/*.test.mjs"
   },
