@@ -161,6 +161,7 @@ mark { background: var(--line); color: inherit; }
 .sheet { flex: 1; min-height: 0; overflow: auto; text-align: center; }
 .sheet img { width: 100%; max-width: 52rem; height: auto; background: #fff; }
 .sheet img[hidden] { display: none; }
+.sheet:not(.zoom) { touch-action: pan-y pinch-zoom; }
 .sheet.zoom img { width: 190%; max-width: none; }
 :root[data-theme="dark"]:not(.ink) .sheet img { filter: invert(.9); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme], .ink) .sheet img { filter: invert(.9); } }
@@ -169,7 +170,7 @@ mark { background: var(--line); color: inherit; }
 .ink .no-ink { display: none; }
 .ink body {
   font-family: Bookerly, STSong, "STSongMedium", "Songti SC", serif; line-height: 1.65;
-  height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column;
+  touch-action: pinch-zoom; height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column;
 }
 .ink .bar { padding: .3rem 28px; border-bottom: 1px solid #000; flex: none; }
 .ink .reading .bar { display: none; }

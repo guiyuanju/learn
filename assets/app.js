@@ -127,6 +127,21 @@ if (page === 'chapter') {
   })
 }
 
+/* ---- 滑动手势 ---- */
+// 手指离开时才算一次，方向取位移大的一边；两指缩放、长按选字不算。浏览器自己拿去滚动时会发 touchcancel。
+function onSwipe(el, fn) {
+  let from
+  el.addEventListener('touchstart', e => { from = e.touches.length === 1 ? e.touches[0] : null }, { passive: true })
+  el.addEventListener('touchcancel', () => { from = null })
+  el.addEventListener('touchend', e => {
+    if (!from || !getSelection().isCollapsed) return
+    const to = e.changedTouches[0], x = to.clientX - from.clientX, y = to.clientY - from.clientY
+    from = null
+    if (Math.max(Math.abs(x), Math.abs(y)) < 40) return
+    fn(Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : (y < 0 ? 'up' : 'down'))
+  })
+}
+
 /* ---- 墨水屏：分栏排版，整页翻 ---- */
 const read = $('main.read')
 let pageNo, pages = 1
@@ -190,6 +205,10 @@ function setupInk() {
     if (reading && x >= 1 / 3 && x <= 2 / 3) { menu(!body.classList.contains('menu')); return go(at()) }
     menu(false)
     go(at() + (x < 1 / 3 ? -1 : 1))
+  })
+  onSwipe(body, dir => {
+    if (dir === 'left' || dir === 'right') { menu(false); go(at() + (dir === 'left' ? 1 : -1)) }
+    else if (reading) { menu(dir === 'down'); go(at()) }
   })
   addEventListener('keydown', e => {
     if (e.target.closest('input')) return
@@ -261,7 +280,13 @@ function setupPages() {
   // 在原书里翻过页，回来时正文也跟到那一页。
   box.addEventListener('close', () => { turn++; if (at !== from) { location.hash = ''; location.hash = marks[at].id } })
   // 不让墨水屏的点击翻页和按键翻动底下的正文。
-  box.addEventListener('click', e => e.stopPropagation())
+  for (const type of ['click', 'touchstart', 'touchend']) box.addEventListener(type, e => e.stopPropagation(), { passive: true })
+  // 放大后左右滑是移动画面。
+  onSwipe(view, dir => {
+    if (view.classList.contains('zoom')) return
+    if (dir === 'left' && at < nums.length - 1) show(at + 1)
+    if (dir === 'right' && at > 0) show(at - 1)
+  })
   box.addEventListener('keydown', e => {
     e.stopPropagation()
     if (e.key === 'ArrowLeft' && at > 0) show(at - 1)
