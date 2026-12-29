@@ -19,7 +19,9 @@ ITALIC = {'F3', 'F2'}
 SMALLCAPS = {'FU', 'FF', 'Fz'}
 BOLD = {'Ga', 'F6', 'F4'}
 # 符号字体里码位和字形不一致的字符。
-FIX = {('FW', '«'): '★', ('FW', '3'): '↛', ('FW', ','): '↦', ('FW', '-'): '\ue000'}
+FIX = {('FW', '«'): '★', ('FW', '3'): '↛', ('FW', ','): '↦', ('FW', '-'): '\ue000',
+       ('FK', 'S'): '⋃', ('FK', '['): '⋃'}
+NEG = {'<': '≮', '⊆': '⊈', '∈': '∉', '→': '↛', '⊢': '⊬'}
 LIG = {'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬀ': 'ff', 'ﬃ': 'ffi', 'ﬄ': 'ffl', '∆': 'Δ'}
 EM = 9.0  # 正文字号，缩进按它折算成 em
 
@@ -59,6 +61,11 @@ def page_items(page):
                     y = ch['origin'][1] + (1.4 if font == 'FG' else 0)  # 提示符 ▶ 排得略高
                     hl = any(r.x0 - .5 <= (x0 + x1) / 2 <= r.x1 + .5 and r.y0 <= y - 2 <= r.y1 for r in grey)
                     chars.append(Ch(x0, x1, y, s['size'], font, c, hl))
+    for i, c in enumerate(chars):  # 大并集的基线在字的上端，挪到所在那一行
+        if c.c == '⋃':
+            near = [o for o in chars if 2 < o.y - c.y < 18 and not small(o) and o.c.strip() and min(abs(o.x0 - c.x1), abs(c.x0 - o.x1)) < 20]
+            if near:
+                chars[i] = c._replace(y=min(near, key=lambda o: min(abs(o.x0 - c.x1), abs(c.x0 - o.x1))).y)
     hs, vs = set(), set()
     for m in page.get_image_info():
         x0, y0, x1, y1 = (round(v, 1) for v in m['bbox'])
@@ -66,7 +73,29 @@ def page_items(page):
             hs.add((y0, x0, x1))
         elif x1 - x0 < 1.2 and y1 - y0 > 3:
             vs.add((x0, y0, y1))
-    return chars, sorted(hs), sorted(vs)
+    return vdots(negate(page, chars)), sorted(hs), sorted(vs)
+
+
+def negate(page, chars):
+    """否定的斜杠是单独一个字符，压在后一个符号上；MuPDF 却记在前一个字上，换行时 rawdict 里干脆没有，所以按 xml 的顺序找。"""
+    chars = [c for c in chars if c.c != '\u0338']
+    seq = [(html.unescape(m[1]), float(m[2]), float(m[3])) for m in re.finditer(r'<char c="([^"]*)"[^>]*? x="([-\d.]+)" y="([-\d.]+)"', page.get_text('xml'))]
+    for i, (c, _, _) in enumerate(seq):
+        if c != '\u0338':
+            continue
+        c, x, y = next(t for t in seq[i + 1:] if t[0] in NEG)
+        k = min(range(len(chars)), key=lambda k: abs(chars[k].x0 - x) + abs(chars[k].y - y) + 99 * (chars[k].c != c))
+        chars[k] = chars[k]._replace(c=NEG[c])
+    return chars
+
+
+def vdots(chars):
+    """竖排省略号在 PDF 里是上下三个点，合成一个 ⋮，放在最下面那个点的位置。"""
+    dots = sorted((c for c in chars if c.c == '.'), key=lambda c: (round(c.x0), c.y))
+    for a, b, c in zip(dots, dots[1:], dots[2:]):
+        if abs(a.x0 - b.x0) < .6 and abs(b.x0 - c.x0) < .6 and 3 < b.y - a.y < 5 and 3 < c.y - b.y < 5 and a in chars and b in chars:
+            chars = [d for d in chars if d not in (a, b, c)] + [c._replace(c='⋮')]
+    return chars
 
 
 def to_lines(chars):
@@ -79,6 +108,18 @@ def to_lines(chars):
             lines[-1].chars.append(c)
     # 上下标归到左边紧挨着它的那一行。
     for c in sorted((c for c in chars if small(c) and c.c != ' '), key=lambda c: c.x0):
+        mid = (c.x0 + c.x1) / 2
+        # 箭头正上方、大并集正下方的标记离基线更远。
+        far = [l for l in lines if any((o.c in ('\ue000', '→') and -13 < c.y - l.y < -4 or o.c == '⋃' and 4 <= c.y - l.y < 16) and o.x0 - 9 < mid < o.x1 + 9 for o in l.chars)]
+        if far and not any(-8 < c.y - l.y < 4 and any(abs(c.x0 - o.x1) < 2 for o in l.chars) for l in lines):
+            l = min(far, key=lambda l: abs(l.y - c.y))
+            for o in l.chars:
+                if o.c == '⋃' and c.y > l.y and o.x0 - 9 < mid < o.x1 + 9:
+                    x = o.x1 + .2 + (c.x0 - o.x0) / 100  # 排到并集号后面，当下标
+                    c = c._replace(x0=x, x1=x + .01)
+                    break
+            l.chars.append(c)
+            continue
         best = min((l for l in lines if -8 < c.y - l.y < 4),
                    key=lambda l: (min([abs(c.x0 - o.x1) for o in l.chars if o.x0 < c.x0 + 1] or [99]) > 5, abs(c.y - l.y + 1.5)), default=None)
         (best.chars if best else lines.append(Line(c.y)) or lines[-1].chars).append(c)
@@ -160,11 +201,32 @@ def render(chars, y, plain=False):
             if pos:
                 h = f'<{pos}>{h}</{pos}>'
             if hl:
-                h = f'<mark>{h}</mark>'
+                h = f'<u>{h}</u>' if hl == 'u' else f'<mark>{h}</mark>'
         out += lead + h + trail
     out = re.sub('\ue000\\s*→', '⟶', out)
+    out = re.sub('\ue000\\s*(<sup>[^<]*</sup>)\\s*→', r'⟶\1', out)  # 箭头上方的标记
     out = re.sub(r'(?<= [:⊢]) (?=<)', '\u00a0', out)  # 不在判断式的 : 和 ⊢ 后面折行
-    return re.sub(r'</mark>(\s*)<mark>', r'\1', out)
+    out = re.sub('\ue000\\s*↛', '↛', out)
+    out = re.sub(r'\s+<sup>′', '<sup>′', out)
+    return re.sub(r'</(mark|u)>(\s*)<\1>', r'\2', out)
+
+
+def underline(chars, hs):
+    """紧贴基线的横线是下划线（标出下一步要化简的项），不是分数线。"""
+    rest = []
+    for h in hs:
+        y, x0, x1 = h
+        hit = [c for c in chars if .8 < y - c.y < 3.6 and not small(c) and inside(c, x0, x1)]
+        if hit and min(y - c.y for c in hit) > 2.65:  # 稍远的可能是分数线：同一行的字紧挨着伸到线外的才是下划线
+            base = hit[0].y
+            hit = any(abs(c.y - base) < 1 and c.c.strip() and (0 < x0 - (c.x0 + c.x1) / 2 < 7 or 0 < (c.x0 + c.x1) / 2 - x1 < 7) for c in chars)
+        if hit:
+            for i, c in enumerate(chars):
+                if inside(c, x0 + 1, x1 - 1) and -4 < y - c.y < 4:
+                    chars[i] = c._replace(hl='u')
+        else:
+            rest.append(h)
+    return rest
 
 
 def text_of(chars):
@@ -186,6 +248,86 @@ class Rule:
         prem = ''.join(f'<span class="p">{p.html() if isinstance(p, Rule) else p}</span>' for _, p in sorted(self.prem, key=lambda p: p[0]))
         label = f'<span class="by">{self.label}</span>' if self.label else ''
         return f'<span class="infer"><span class="prem">{prem or "&nbsp;"}</span><span class="line">{label}</span><span class="conc">{self.conc}</span></span>'
+
+
+def art_boxes(page, chars, hs, main):
+    """无法重排、要按原样裁成矢量图的区域：线条画、特殊箭头，和带小号规则名的翻译表。"""
+    spans = []
+    for d in page.get_drawings():
+        q = d['rect']
+        if not (d['type'] == 'f' and d.get('fill') and 0.5 < d['fill'][0] < 0.95) and 50 < q.y0 < 600:
+            spans.append((q.y0 - 2, q.y1 + 2))
+    spans += [(c.y - 9, c.y + 3) for c in chars if c.font in ('Fd', 'FB', 'FA')]
+    spans += [(c.y - 14, c.y + 13) for c in chars if c.font == 'Fl']
+    spans += [(c.y - 9, c.y + 10) for c in chars if c.font == 'FK' and c.c == 'z']  # 横的花括号
+    # 跨几行的大括号：小号的是一个字，大号的由几段拼成，都从基线往下画。
+    spans += [(c.y, c.y + (23 if c.c in '("#' else 8 if c.c in '\uf8f4\uf8ef\uf8fa' else 16)) for c in chars if c.font == 'FK' and (c.c in '("#' or c.c >= '\uf8e6')]
+    frames = [h for h in hs if h[2] - h[1] > 400]
+    spans += [(t[0] - 13, b[0] + 1) for t, b in zip(frames[::2], frames[1::2]) if any(c.font == 'FK' and c.c >= '\uf8e6' and t[0] < c.y < b[0] for c in chars)]
+    merged = []
+    for a, b in sorted(spans):
+        if merged and a < merged[-1][1] + 1:
+            merged[-1][1] = max(b, merged[-1][1])
+        else:
+            merged.append([a, b])
+    lines, prose = [], []
+    for l in to_lines(chars):
+        words = sum(c.font == 'F8' and c.c.isalpha() for c in l.chars)
+        (prose if -3 < l.x0 - main < 13 and len(segments(l, 9)) == 1 and (l.x0 < main + 3 and l.chars[0].font == 'F8' and words > 3 or words > 14) else lines).append(l)
+    boxes = []
+    for a, b in merged:
+        while True:  # 把碰到的文字行整行带上
+            hit = [l for l in lines if l.y - 7 < b and l.y + 2 > a]
+            na, nb = min([a] + [l.y - 9 for l in hit]), max([b] + [l.y + 4 for l in hit])
+            if (na, nb) == (a, b):
+                break
+            a, b = na, nb
+        for l in prose:  # 紧挨着的正文不算图的一部分
+            if l.y - 7 < b and l.y + 3 > a:
+                a, b = (max(a, l.y + 3.5), b) if l.y < (a + b) / 2 else (a, min(b, l.y - 8))
+        if boxes and a < boxes[-1].y1:
+            a, b = min(a, boxes[-1].y0), max(b, boxes.pop().y1)
+        if boxes and a - boxes[-1].y1 < 40 and not any(boxes[-1].y1 < c.y < a for c in chars):
+            a = boxes.pop().y0  # 中间没有字，是同一张图
+        boxes.append(pymupdf.Rect(main - 30, a, main + 342, b))
+    return boxes
+
+
+ART = [0]
+
+
+def art(page, chars, box):
+    got = [c for c in chars if box.y0 <= c.y <= box.y1]
+    xs = [c.x0 for c in got] + [c.x1 for c in got]
+    for d in page.get_drawings():
+        if d['rect'].y0 >= box.y0 - 1 and d['rect'].y1 <= box.y1 + 1:
+            xs += [d['rect'].x0, d['rect'].x1]
+    clip = pymupdf.Rect(min(xs) - 3, box.y0, max(xs) + 3, box.y1)
+    ids = set(map(id, got))
+    rest = [c for c in chars if id(c) not in ids]
+    label = html.escape(' '.join(text_of(l.chars) for l in to_lines(got)).replace('\ue000', '-'))
+    doc = pymupdf.open()
+    new = doc.new_page(width=clip.width, height=clip.height)
+    # 裁剪只是遮住，区域外的字还在文件里，先删掉。
+    tmp = pymupdf.open()
+    tmp.insert_pdf(page.parent, from_page=page.number, to_page=page.number)
+    one = tmp[0]
+    for y in {round(c.y, 1) for c in page_items(page)[0] if not box.y0 <= c.y <= box.y1}:  # 每行只划一条细线，免得碰到图里的字
+        one.add_redact_annot(pymupdf.Rect(0, y - 2.6, 576, y - 2), fill=False)
+    one.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_REMOVE, graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED)
+    if one.get_pixmap(dpi=100, clip=clip).samples != page.get_pixmap(dpi=100, clip=clip).samples:
+        tmp = page.parent  # 有的箭头字体字框很大，会被一起删掉；那就不删
+        new.show_pdf_page(new.rect, tmp, page.number, clip=clip)
+    else:
+        new.show_pdf_page(new.rect, tmp, 0, clip=clip)
+    svg = new.get_svg_image(text_as_path=True)
+    ART[0] += 1
+    svg = svg[svg.index('<svg'):]
+    svg = re.sub(r'(id="|href="#|url\(#)', rf'\g<1>a{ART[0]}-', svg)
+    svg = re.sub(r'(fill|stroke)="(#000000|black)"', r'\1="currentColor"', svg)
+    svg = re.sub(r'<svg[^>]*>', f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" role="img" aria-label="{label}" '
+                 f'viewBox="0 0 {clip.width:.1f} {clip.height:.1f}" style="width:{clip.width / EM:.1f}em" fill="currentColor">', svg, count=1)
+    return rest, f'<div class="art">{re.sub(chr(10), "", svg)}</div>'
 
 
 def take_rules(lines, hs):
@@ -212,6 +354,7 @@ def take_rules(lines, hs):
                     r.conc, r.cy = render(tmp.chars, l.y), l.y
         for o in rules[:]:
             if y - 12 < o.cy < y and x0 - 2 <= (o.x0 + o.x1) / 2 <= x1 + 2:
+                o.label = o.label or o.name  # 树里面的规则名跟着自己的横线
                 r.prem.append((o.x0, o))
                 rules.remove(o)
         for l in lines:
@@ -220,6 +363,8 @@ def take_rules(lines, hs):
                 for s in segments(l, 9) if l.chars else []:
                     t = text_of(s.chars)
                     if s.x0 > x1 - 1 and any(c.font in SMALLCAPS for c in s.chars):
+                        if any(x1 < h[2] < s.x0 + 1 and abs(l.y - h[0] - 3) < 4.5 for h in hs):
+                            continue  # 中间还有一条横线，规则名是那条的
                         if t.startswith('('):
                             r.name = render(s.chars, l.y)
                         elif s.x0 - x1 < 9:
@@ -228,10 +373,37 @@ def take_rules(lines, hs):
                             continue
                         l.chars = [c for c in l.chars if c not in s.chars]
                         break
+        if r.name and any(isinstance(p, Rule) for _, p in r.prem):
+            r.label, r.name = r.name, ''
         rules.append(r)
     for l in lines:
         l.sort()
     return rules, [l for l in lines if l.chars]
+
+
+def rule_rows(rules, lines):
+    """并排的规则放在同一行，中间的 and 之类也带上。"""
+    rows = []
+    for r in rules:
+        row = next((w for w in rows if abs(w[0].y - r.y) < 1.5), None)
+        row.append(r) if row else rows.append([r])
+    out = []
+    for row in rows:
+        row.sort(key=lambda r: r.x0)
+        cells = [(r.x0, r.html()) for r in row]
+        if len(row) > 1:
+            for l in lines:
+                if abs(l.y - row[0].y - 2) < 4 and l.chars:
+                    segs = segments(l, 9)
+                    if all(row[0].x1 < q.x0 and q.x1 < row[-1].x0 for q in segs):
+                        cells += [(q.x0, f'<span>{render(q.chars, l.y)}</span>') for q in segs]
+                        l.chars = []
+        for r in row:
+            if r.name:
+                cells.append((r.x1 + 1, f'<span class="name">{r.name}</span>'))
+        out.append((row[0].y, f'<div class="rule">{"".join(h for _, h in sorted(cells))}</div>'))
+    lines[:] = [l for l in lines if l.chars]
+    return out
 
 
 class Book:
@@ -259,7 +431,7 @@ class Book:
 
     def chapter(self, n):
         toc = [t for t in self.doc.get_toc() if t[0] <= 2]
-        i = next(i for i, t in enumerate(toc) if t[0] == 2 and t[1].startswith(f'{n} --'))
+        i = next(i for i, t in enumerate(toc) if t[0] == 2 and t[1].startswith(f'{n} -'))
         last = toc[i + 1][2] - 1
         out = Out(self)
         for no in range(toc[i][2] - 1, last):
@@ -272,13 +444,14 @@ class Book:
         if not chars:
             return
         out.new_page()
-        # 正文左边界：奇偶页不同，取正文字体行首最常见的位置。
-        starts = collections.Counter(round(l.x0) for l in to_lines(chars) if l.chars[0].font != 'Ga')
-        main = next(x for x, _ in starts.most_common() if x > 150)
+        main = 167 if page.number % 2 == 0 else 163  # 正文左边界只取决于奇偶页
         right = main + 334
 
-        foot = next((y for y, x0, x1 in hs if abs(x0 - main) < 2 and 34 < x1 - x0 < 38 and y > 300 and
-                     all(c.size < 7.5 for c in chars if c.y > y)), None)
+        def small_below(y):
+            sizes = sorted(c.size for c in chars if c.y > y)
+            return sizes and sizes[len(sizes) // 2] < 8
+
+        foot = next((y for y, x0, x1 in hs if abs(x0 - main) < 2 and 28 < x1 - x0 < 40 and y > 300 and small_below(y)), None)
         notes = []
         if foot:
             notes = to_lines([c for c in chars if c.y > foot])
@@ -286,6 +459,11 @@ class Book:
             hs = [h for h in hs if h[0] < foot - 1]
 
         blocks = []  # (y, 画法)
+        for box in art_boxes(page, chars, hs, main):
+            chars, svg = art(page, chars, box)
+            hs = [h for h in hs if not box.y0 <= h[0] <= box.y1]
+            blocks.append((box.y0 + 8, ('art', svg)))
+        hs = underline(chars, hs)
         frames = [h for h in hs if h[2] - h[1] > 400]
         for top, bottom in zip(frames[::2], frames[1::2]):
             chars = self.figure(blocks, chars, hs, vs, top, bottom)
@@ -296,12 +474,12 @@ class Book:
                 chars = self.table(blocks, chars, h[0] - 12, end + 1)
                 hs.remove(h)
         rules, lines = take_rules(to_lines(chars), hs)
-        blocks += [(r.y, ('rule', r)) for r in rules] + [(l.y, ('line', l)) for l in lines]
+        blocks += [(y, ('rule', h)) for y, h in rule_rows(rules, lines)] + [(l.y, ('line', l)) for l in lines]
         for _, (kind, b) in sorted(blocks, key=lambda b: b[0]):
             if kind == 'line':
                 out.line(b, main, right)
-            elif kind == 'rule':
-                out.block(rule_html(b))
+            elif kind in ('rule', 'art'):
+                out.block(b)
             else:
                 out.block(b, floating=True)
         for l in notes:
@@ -321,9 +499,10 @@ class Book:
         for a, b in cols:
             rules, lines = take_rules(to_lines([c for c in body if a <= c.x0 < b]), [h for h in hs if a <= h[1] < b])
             left = min([l.x0 for l in lines] or [a])
+            deep = min([l.x0 for l in lines if l.x0 - left > 20] or [left])
             edge = max([l.x1 for l in lines] or [b])
-            for _, k, it in sorted([(r.y, 0, r) for r in rules] + [(l.y, 1, l) for l in lines], key=lambda t: t[:2]):
-                parts.append(rule_html(it) if k == 0 else fig_line(it, left, edge))
+            for _, k, it in sorted([(y, 0, h) for y, h in rule_rows(rules, lines)] + [(l.y, 1, l) for l in lines], key=lambda t: t[:2]):
+                parts.append(it if k == 0 else fig_line(it, left, edge, deep))
         body_html = ''.join(parts)
         title = ''
         for l in to_lines(head):
@@ -366,12 +545,7 @@ class Book:
         return [c for c in chars if not top < c.y < bottom]
 
 
-def rule_html(r):
-    name = f'<span class="name">{r.name}</span>' if r.name else ''
-    return f'<div class="rule">{r.html()}{name}</div>'
-
-
-def fig_line(l, left, edge):
+def fig_line(l, left, edge, deep):
     segs = segments(l, 9)
     # 没有横线的规则（公理）：行末带 (规则名)。
     t = text_of(l.chars)
@@ -382,7 +556,7 @@ def fig_line(l, left, edge):
         while body and body[-1].c == ' ':
             body.pop()
         return f'<div class="rule"><span class="axiom">{render(body, l.y)}</span><span class="name">{render(l.chars[k:], l.y)}</span></div>'
-    if segs[0].x0 - left < 2 and segs[0].chars[0].font in ITALIC:
+    if segs[0].x0 - left < 2 and len(segs) < 3 and segs[0].chars[0].font in ITALIC and '(' not in text_of(segs[0].chars):
         judge = f'<span class="judge">{render(segs[-1].chars, l.y)}</span>' if len(segs) > 1 else ''
         return f'<h4><span>{render(segs[0].chars, l.y, plain=True)}</span>{judge}</h4>'
     note = ''
@@ -391,13 +565,15 @@ def fig_line(l, left, edge):
         segs = segs[:-1]
     main = ' '.join(render(s.chars, l.y) for s in segs)
     depth = ' in' if segs[0].x0 - left > 20 else ''
+    if not note and segs[0].x0 - deep > 4 and depth:  # 算法里更深的缩进
+        depth += f'" style="padding-left:{2 + (segs[0].x0 - deep) / EM:.1f}em'
     return f'<div class="g"><span class="lhs{depth}">{main}</span>{note}</div>'
 
 
 class Out:
     def __init__(self, book):
         self.book, self.html, self.para, self.title = book, [], None, ''
-        self.after, self.disp, self.y, self.notes, self.fresh = [], None, 0, [], False
+        self.after, self.disp, self.y, self.notes, self.fresh, self.list = [], None, 0, [], False, None
 
     def new_page(self):
         self.fresh = True
@@ -426,11 +602,13 @@ class Out:
         self.para = {'text': text, 'left': left, 'open': open_, 'close': close}
 
     def line(self, l, main, right):
+        if not l.chars:
+            return
         gap, fresh = l.y - self.y, self.fresh
         self.y, self.fresh = l.y, False
         f0 = l.chars[0]
         if f0.font == 'F6':
-            self.title = render(l.chars, l.y, plain=True)
+            self.title = f'{self.title} {render(l.chars, l.y, plain=True)}'.strip()
             return
         qed = ''
         if l.chars[-1].c == '□':
@@ -443,11 +621,30 @@ class Out:
                 elif self.html:
                     self.html.append(f'<p class="qed-line">{qed}</p>')
                 return
+        if f0.font == 'FY' and all(c.font == 'FY' or c.c == ' ' or not c.c.isalpha() for c in l.chars) and abs(l.x0 - main) < 3:
+            self.close()
+            self.list = None
+            self.html.append(f'<h3>{render(l.chars, l.y, plain=True)}</h3>')
+            return
+        if re.match(r'Figure [0-9A-Z]+-\d+:', text_of(l.chars)):
+            self.close()
+            self.html.append(f'<p class="cap">{render(l.chars, l.y)}</p>')
+            return
         segs = segments(l)
         num = ''
-        if segs[0].x0 < main - 5:
-            num = text_of(segs[0].chars)
-            rest = [c for c in l.chars if c.x0 >= main - 2]
+        if f0.c == '•':
+            rest = l.chars[1:]
+            while rest and rest[0].c == ' ':
+                rest = rest[1:]
+            if rest:
+                left = rest[0].x0 - main
+                self.start(render(rest, l.y) + qed, left, '<div class="item"><span>•</span><p>', '</p></div>')
+                self.list = left
+                return
+        rest = [c for c in l.chars if c.x0 >= main - 2]
+        label = text_of([c for c in l.chars if c.x0 < main - 2]).strip()
+        if rest and re.fullmatch(r'[0-9A-Z]+(\.\d+)*\.?', label):  # 页边的编号
+            num = label
             if f0.font == 'Ga':
                 self.close()
                 self.html.append(f'<h2>{num} {render(rest, l.y, plain=True)}</h2>')
@@ -467,8 +664,11 @@ class Out:
         item = re.match(r'(\d+|[a-z])\.\s', plain) and f0.font == 'F8'
         code = f0.font in ('FR', 'FT', 'FG', 'FD')
         tight = gap < 14.6 or fresh
+        words = any(c.font in ('F8', 'F3', 'FU', 'FQ') and c.c.isalpha() for c in l.chars)
+        if x - main < 3 and not item:
+            self.list = None
         # 接在上一段后面
-        if self.para and not self.para['text'].endswith('□</span>') and not num and not code and not item and tight and abs(x - main - self.para['left']) < 2 and len(segs) == 1:
+        if self.para and not self.para['text'].endswith('□</span>') and not num and not code and not item and tight and (words or gap < 13.2) and abs(x - main - self.para['left']) < 2 and len(segs) == 1:
             self.para['text'] = self.book.join(self.para['text'], text)
             return
         if num:
@@ -479,10 +679,13 @@ class Out:
             k = plain.index('.') + 1
             while body[k].c == ' ':
                 k += 1
-            self.start(render(body[k:], l.y) + qed, body[k].x0 - main, f'<div class="item"><span>{m[1]}.</span><p>', '</p></div>')
+            self.list = body[k].x0 - main
+            self.start(render(body[k:], l.y) + qed, self.list, f'<div class="item"><span>{m[1]}.</span><p>', '</p></div>')
         elif small_print:
             self.start(text, 0, '<p class="small">')
-        elif not code and len(segs) == 1 and (x - main < 2 or 9 < x - main < 11.5):
+        elif not code and len(segs) == 1 and words and self.list and abs(x - main - self.list) < 2.2:
+            self.start(text, self.list, '<p class="in">')
+        elif not code and len(segs) == 1 and (x - main < 2 and (words or tight) or 9 < x - main < 11.5 and words):
             self.start(text, 0)
         elif not code and len(segs) == 1 and x - main < 26 and self.para and self.para['open'].startswith('<div class="item"') and tight:
             self.para['text'] = self.book.join(self.para['text'], text)
@@ -527,7 +730,8 @@ class Out:
     def note(self, l):
         text = render(l.chars, l.y)
         m = re.match(r'(\d+)\.\s*(.*)', text)
-        if m:
+        last = max([int(n) for n, _ in self.notes if n], default=0)
+        if m and int(m[1]) == last + 1:  # 注文里换行后的「11.4」之类不是新的一条
             self.notes.append([m[1], m[2]])
         elif self.notes and self.notes[-1][0] is not None and not l.chars[0].font == '':
             self.notes[-1][1] = self.book.join(self.notes[-1][1], text)
@@ -543,6 +747,8 @@ class Out:
                 rest += f'<p class="small">{t}</p>\n'
                 continue
             body, k = re.subn(rf'(?<=[^\d>])<sup>{n}</sup>', f'<sup><a id="r{n}" href="#n{n}">{n}</a></sup>', body, count=1)
+            if not k:  # 紧跟在斜体、小型大写之类后面的引用；代码后面的数字是上标，不算
+                body, k = re.subn(rf'(?:(?<=</i>)|(?<=</b>))<sup>{n}</sup>|(?<=</span>)<sup>{n}</sup>', f'<sup><a id="r{n}" href="#n{n}">{n}</a></sup>', body, count=1)
             if not k:
                 print(f'  注 {n} 没找到引用处', file=sys.stderr)
             rest += f'<div class="item small" id="n{n}"><span><a href="#r{n}">{n}.</a></span><p>{t}</p></div>\n'
@@ -557,9 +763,11 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     book = Book(pdf)
     for n in nums:
-        title, body = book.chapter(int(n))
-        (out / f'ch{int(n):02}.html').write_text(f'<h1>{n} {title}</h1>\n{body}')
-        print(f'ch{int(n):02} {title} {len(body)} 字符')
+        title, body = book.chapter(n)
+        name = f'ch{int(n):02}' if n.isdigit() else f'app{n}'
+        body = re.sub(r'<sup>([^<]*?) ?d</sup>=<sup>ef</sup>', lambda m: (f'<sup>{m[1]}</sup> ' if m[1] else '') + '<span class="def"><span>def</span>=</span>', body)
+        (out / f'{name}.html').write_text(f'<h1>{n} {title}</h1>\n{body}')
+        print(name, title, len(body), flush=True)
 
 
 if __name__ == '__main__':

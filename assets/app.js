@@ -197,9 +197,18 @@ async function openPage() {
     const t = document.createElement('template')
     t.innerHTML = await openSealed(await r.arrayBuffer(), secret.cek)
     box.replaceWith(t.content)
+    if (ink()) fitWide()
     dispatchEvent(new Event('learn:content'))
     if (!ink() && location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView()
   } catch (e) { state.textContent = `打不开这一章（${e.message}）。` }
+}
+
+// 墨水屏不能横向滑动，太宽的推导树缩小到一屏宽。
+function fitWide() {
+  for (const e of $$('.rule')) {
+    const k = e.clientWidth / e.scrollWidth
+    if (k < 1) e.style.fontSize = Math.floor(k * 97) / 100 + 'em'
+  }
 }
 
 /* ---- 设置 ---- */

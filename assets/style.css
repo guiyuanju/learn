@@ -92,6 +92,14 @@ sub, sup { font-size: .7em; line-height: 0; }
 .tab { min-width: min(var(--w), 6em); }
 .ln .note { margin-left: auto; padding-left: 1em; }
 .gap { height: .7rem; }
+.in { margin-left: 1.6em; }
+.def { position: relative; display: inline-block; min-width: 1.5em; margin: 0 .2em; text-align: center; }
+.def span { position: absolute; left: 0; right: 0; top: -.35em; font-size: .6em; }
+.cap { text-align: center; font-size: .92rem; }
+.art { margin: 1.2rem 0; text-align: center; break-inside: avoid; }
+.art { overflow-x: auto; }
+.art svg { max-width: max(100%, 30em); height: auto; }
+.ink .art svg { max-width: 100%; }
 .rule { display: flex; flex-wrap: wrap; align-items: center; justify-content: safe center; gap: .3em 1.2em; margin: 1.1rem 0; overflow-x: auto; overflow-wrap: normal; white-space: nowrap; }
 .infer { display: inline-flex; flex-direction: column; align-items: center; flex: none; }
 .infer:has(> .line > .by) { margin-right: 3.6em; }

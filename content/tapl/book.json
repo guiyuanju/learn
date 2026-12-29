@@ -1,6 +1,138 @@
 [
  {
+  "path": "ch01",
+  "title": "1 Introduction"
+ },
+ {
+  "path": "ch02",
+  "title": "2 Mathematical Preliminaries"
+ },
+ {
+  "path": "ch03",
+  "title": "3 Untyped Arithmetic Expressions"
+ },
+ {
+  "path": "ch04",
+  "title": "4 An ML Implementation of Arithmetic Expressions"
+ },
+ {
+  "path": "ch05",
+  "title": "5 The Untyped Lambda-Calculus"
+ },
+ {
+  "path": "ch06",
+  "title": "6 Nameless Representation of Terms"
+ },
+ {
+  "path": "ch07",
+  "title": "7 An ML Implementation of the Lambda-Calculus"
+ },
+ {
+  "path": "ch08",
+  "title": "8 Typed Arithmetic Expressions"
+ },
+ {
   "path": "ch09",
   "title": "9 Simply Typed Lambda-Calculus"
+ },
+ {
+  "path": "ch10",
+  "title": "10 An ML Implementation of Simple Types"
+ },
+ {
+  "path": "ch11",
+  "title": "11 Simple Extensions"
+ },
+ {
+  "path": "ch12",
+  "title": "12 Normalization"
+ },
+ {
+  "path": "ch13",
+  "title": "13 References"
+ },
+ {
+  "path": "ch14",
+  "title": "14 Exceptions"
+ },
+ {
+  "path": "ch15",
+  "title": "15 Subtyping"
+ },
+ {
+  "path": "ch16",
+  "title": "16 Metatheory of Subtyping"
+ },
+ {
+  "path": "ch17",
+  "title": "17 An ML Implementation of Subtyping"
+ },
+ {
+  "path": "ch18",
+  "title": "18 Case Study: Imperative Objects"
+ },
+ {
+  "path": "ch19",
+  "title": "19 Case Study: Featherweight Java"
+ },
+ {
+  "path": "ch20",
+  "title": "20 Recursive Types"
+ },
+ {
+  "path": "ch21",
+  "title": "21 Metatheory of Recursive Types"
+ },
+ {
+  "path": "ch22",
+  "title": "22 Type Reconstruction"
+ },
+ {
+  "path": "ch23",
+  "title": "23 Universal Types"
+ },
+ {
+  "path": "ch24",
+  "title": "24 Existential Types"
+ },
+ {
+  "path": "ch25",
+  "title": "25 An ML Implementation of System F"
+ },
+ {
+  "path": "ch26",
+  "title": "26 Bounded Quantification"
+ },
+ {
+  "path": "ch27",
+  "title": "27 Case Study: Imperative Objects, Redux"
+ },
+ {
+  "path": "ch28",
+  "title": "28 Metatheory of Bounded Quantification"
+ },
+ {
+  "path": "ch29",
+  "title": "29 Type Operators and Kinding"
+ },
+ {
+  "path": "ch30",
+  "title": "30 Higher-Order Polymorphism"
+ },
+ {
+  "path": "ch31",
+  "title": "31 Higher-Order Subtyping"
+ },
+ {
+  "path": "ch32",
+  "title": "32 Case Study: Purely Functional Objects"
+ },
+ {
+  "path": "appA",
+  "title": "A Solutions to Selected Exercises"
+ },
+ {
+  "path": "appB",
+  "title": "B Notational Conventions"
  }
 ]

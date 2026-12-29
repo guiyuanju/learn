@@ -114,16 +114,18 @@ function buildSealed(book) {
   const dir = join(ROOT, 'content', book.id)
   const stray = readdirSync(dir).filter(f => f !== 'book.json' && !f.endsWith('.bin'))
   if (stray.length) throw new Error(`content/${book.id} 只能放密文，多了：${stray}`)
-  const chapters = JSON.parse(read(`content/${book.id}/book.json`))
-  chapters.forEach((c, i) => {
+  const all = JSON.parse(read(`content/${book.id}/book.json`))
+  const chapters = all.filter(c => !c.path.startsWith('app')) // 附录不计入进度
+  all.forEach(c => {
+    const i = chapters.indexOf(c)
     page(`${book.id}/${c.path}`, {
       title: `${c.title} | ${book.title}`,
-      attrs: `data-page="chapter" data-id="${book.id}/${c.path}"`,
+      attrs: i < 0 ? 'data-page="text"' : `data-page="chapter" data-id="${book.id}/${c.path}"`,
       body: `${bookBar(book)}
 <main class="read" lang="en">
 <div data-sealed="${BASE}/${book.id}/${c.path}.bin"><h1>${esc(c.title)}</h1>
 <p lang="zh-CN" data-sealed-state>这一章是加密的，需要 JavaScript 才能打开。</p></div>
-${footer(book, chapters, i).replace('<footer', '<footer lang="zh-CN"')}
+${i < 0 ? '' : footer(book, chapters, i).replace('<footer', '<footer lang="zh-CN"')}
 </main>`,
     })
     cpSync(join(dir, `${c.path}.bin`), join(DIST, book.id, `${c.path}.bin`))
@@ -136,7 +138,7 @@ ${footer(book, chapters, i).replace('<footer', '<footer lang="zh-CN"')}
 <h1>${esc(book.title)}</h1>
 <p>${esc(book.note)}</p>
 <p class="sum" data-sum></p>
-<ul class="chapters">${chapters.map(c => `<li data-id="${book.id}/${c.path}"><a href="${BASE}/${book.id}/${c.path}">${esc(c.title)}</a></li>`).join('\n')}</ul>
+<ul class="chapters">${all.map(c => `<li${chapters.includes(c) ? ` data-id="${book.id}/${c.path}"` : ''}><a href="${BASE}/${book.id}/${c.path}">${esc(c.title)}</a></li>`).join('\n')}</ul>
 </main>`,
   })
   return { ...book, chapters: chapters.map(c => ({ id: `${book.id}/${c.path}`, title: c.title })) }
