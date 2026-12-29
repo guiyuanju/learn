@@ -172,6 +172,8 @@ mark { background: var(--line); color: inherit; }
   height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column;
 }
 .ink .bar { padding: .3rem 28px; border-bottom: 1px solid #000; flex: none; }
+.ink .reading .bar { display: none; }
+.ink .reading.menu .bar { display: flex; position: fixed; top: 0; left: 0; right: 0; z-index: 1; background: #fff; border-bottom-width: 2px; }
 .ink .bar a, .ink .bar b { padding: .35rem .3rem; }
 .ink .read {
   flex: 1; min-height: 0; width: calc(100% - 56px); max-width: none; margin: 14px 28px 0; padding: 0;

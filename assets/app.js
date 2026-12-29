@@ -135,13 +135,17 @@ function setupInk() {
   pageNo = document.createElement('div')
   pageNo.className = 'page-no'
   body.append(pageNo)
+  // 读书页照 Kindle 的习惯：顶栏平时收起，点中间才浮在正文上，不重新排版。
+  const reading = page === 'chapter' || page === 'text'
+  body.classList.toggle('reading', reading)
+  const menu = on => { body.classList.toggle('menu', on); if (on) store.set('learn.menu', '1') }
   const step = () => read.clientWidth + parseFloat(getComputedStyle(read).columnGap)
   const at = () => Math.round(read.scrollLeft / step())
   // 总页数每次现算：字体和公式稳定前后，分栏数会变。
   const go = n => {
     measure()
     read.scrollLeft = Math.max(0, Math.min(n, pages - 1)) * step()
-    pageNo.textContent = `${at() + 1} / ${pages}`
+    pageNo.textContent = `${at() + 1} / ${pages}${reading && !store.get('learn.menu') ? '　点中间打开菜单' : ''}`
     if (chapter && !$('[data-sealed]')) store.set(`learn.at.${chapter}`, (at() / pages).toFixed(4))
   }
   const measure = () => { pages = Math.max(1, Math.round((read.scrollWidth + parseFloat(getComputedStyle(read).columnGap)) / step())) }
@@ -171,22 +175,26 @@ function setupInk() {
   let started = false
   const start = () => { started = true; relayout(chapter ? Number(store.get(`learn.at.${chapter}`)) || 0 : 0); toAnchor() }
   document.fonts.ready.then(start)
-  addEventListener('learn:content', start)
+  // 先排一次版让新正文用到的字体开始加载，等它们到了再分页，否则页数和上次位置都不准。
+  addEventListener('learn:content', () => { started = false; read.offsetWidth; document.fonts.ready.then(start) })
   const settle = () => requestAnimationFrame(() => dispatchEvent(new Event('learn:relayout')))
   document.readyState === 'complete' ? settle() : addEventListener('load', settle)
   addEventListener('hashchange', toAnchor)
   read.addEventListener('toggle', () => { const n = at(); fit(); measure(); go(n) }, true)
   let w = innerWidth, h = innerHeight
-  addEventListener('resize', () => { if (w !== innerWidth || h !== innerHeight) { const f = at() / pages; w = innerWidth; h = innerHeight; relayout(f) } })
+  addEventListener('resize', () => { if (started && (w !== innerWidth || h !== innerHeight)) { const f = at() / pages; w = innerWidth; h = innerHeight; relayout(f) } })
   addEventListener('learn:relayout', () => { if (started) { const n = at(); fit(); measure(); go(n) } })
   addEventListener('click', e => {
     if (e.target.closest('a,button,summary,input,.bar') || !getSelection().isCollapsed) return
-    go(at() + (e.clientX < innerWidth / 3 ? -1 : 1))
+    const x = e.clientX / innerWidth
+    if (reading && x >= 1 / 3 && x <= 2 / 3) { menu(!body.classList.contains('menu')); return go(at()) }
+    menu(false)
+    go(at() + (x < 1 / 3 ? -1 : 1))
   })
   addEventListener('keydown', e => {
     if (e.target.closest('input')) return
     const d = { ArrowRight: 1, PageDown: 1, ' ': 1, ArrowLeft: -1, PageUp: -1 }[e.key]
-    if (d) { e.preventDefault(); go(at() + d) }
+    if (d) { e.preventDefault(); menu(false); go(at() + d) }
   })
 }
 
