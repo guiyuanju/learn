@@ -22,7 +22,10 @@ a { color: var(--accent); text-underline-offset: .2em; }
   display: flex; justify-content: space-between; gap: 1rem; font-size: .88rem;
   padding: calc(.6rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) .6rem max(1rem, env(safe-area-inset-left));
 }
-.bar nav { display: flex; gap: 1.1rem; }
+.bar nav { display: flex; gap: 1.1rem; flex: none; white-space: nowrap; }
+.bar nav:first-child { flex: 0 1 auto; min-width: 0; }
+.bar nav:first-child > :first-child { flex: none; }
+.bar nav:first-child > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; }
 .bar a { color: var(--dim); text-decoration: none; padding: .3rem 0; }
 .read { max-width: 42rem; margin: 0 auto; padding: 1rem 1rem calc(4rem + env(safe-area-inset-bottom)); }
 h1, h2, h3, h4 { line-height: 1.4; break-after: avoid; }
