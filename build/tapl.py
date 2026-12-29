@@ -45,7 +45,7 @@ class Line:
 
 
 def small(c):
-    return c.size < 7 and c.font != 'FG'
+    return c.size < 7 and not (c.font == 'FG' and c.c == '▶')  # 提示符 ▶ 也用小号字
 
 
 def page_items(page):
@@ -58,7 +58,7 @@ def page_items(page):
                 for ch in s['chars']:
                     x0, y0, x1, _ = ch['bbox']
                     c = FIX.get((font, ch['c']), LIG.get(ch['c'], ch['c']))
-                    y = ch['origin'][1] + (1.4 if font == 'FG' else 0)  # 提示符 ▶ 排得略高
+                    y = ch['origin'][1] + (1.4 if font == 'FG' and c == '▶' else 0)  # 提示符 ▶ 排得略高
                     hl = any(r.x0 - .5 <= (x0 + x1) / 2 <= r.x1 + .5 and r.y0 <= y - 2 <= r.y1 for r in grey)
                     chars.append(Ch(x0, x1, y, s['size'], font, c, hl))
     for i, c in enumerate(chars):  # 大并集的基线在字的上端，挪到所在那一行
@@ -66,14 +66,31 @@ def page_items(page):
             near = [o for o in chars if 2 < o.y - c.y < 18 and not small(o) and o.c.strip() and min(abs(o.x0 - c.x1), abs(c.x0 - o.x1)) < 20]
             if near:
                 chars[i] = c._replace(y=min(near, key=lambda o: min(abs(o.x0 - c.x1), abs(c.x0 - o.x1))).y)
-    hs, vs = set(), set()
+    hs, vs, bars = set(), set(), set()
     for m in page.get_image_info():
         x0, y0, x1, y1 = (round(v, 1) for v in m['bbox'])
-        if y1 - y0 < 1.2 and x1 - x0 > 10:
+        if y1 - y0 < 1.2 and x1 - x0 > 7:
             hs.add((y0, x0, x1))
+        elif y1 - y0 < 1.2 and 5 < x1 - x0 < 6:
+            bars.add((y0, x0, x1))
         elif x1 - x0 < 1.2 and y1 - y0 > 3:
             vs.add((x0, y0, y1))
-    return vdots(negate(page, chars)), sorted(hs), sorted(vs)
+    return vdots(negate(page, accents(chars, bars))), sorted(hs), sorted(vs)
+
+
+def accents(chars, bars):
+    """字母上的短横线（FJ 里表示一串）和尖帽是单独画的，并进字母里，后面跟组合字符。"""
+    marks = [((x0 + x1) / 2, y, 14, '\u0305') for y, x0, x1 in bars]
+    marks += [((c.x0 + c.x1) / 2, c.y, 6, '\u0302') for c in chars if c.c == 'ˆ']
+    chars = [c for c in chars if c.c != 'ˆ']
+    for x, y, far, mark in marks:
+        near = [(abs((c.x0 + c.x1) / 2 - x), i) for i, c in enumerate(chars) if c.c.isalpha() and -.5 < c.y - y < far and abs((c.x0 + c.x1) / 2 - x) < 3.5]
+        if near:
+            i = min(near)[1]
+            chars[i] = chars[i]._replace(c=chars[i].c + mark)
+        else:
+            print(f'  没找到 {mark!r} 下面的字母：{x:.0f},{y:.0f}')
+    return chars
 
 
 def negate(page, chars):
@@ -182,7 +199,7 @@ def render(chars, y, plain=False):
                 runs[-1][1] += ' '
             continue
         st = style(c, y)
-        if end is not None and c.x0 - end > 1.5 and runs[-1][0][2] == st[2] and not runs[-1][1].endswith(' '):
+        if end is not None and c.x0 - end > 1.5 and (runs[-1][0][2] == st[2] or 'u' in (runs[-1][0][2], st[2]) or c.x0 - end > 3.2) and not runs[-1][1].endswith(' '):
             runs[-1][1] += ' '
         end = c.x1
         if runs and runs[-1][0] == st:
@@ -203,14 +220,24 @@ def render(chars, y, plain=False):
             if hl:
                 h = f'<u>{h}</u>' if hl == 'u' else f'<mark>{h}</mark>'
         out += lead + h + trail
+    out = re.sub('(.)\u0305', lambda m: f'<span class="ov{"" if m[1].isupper() or m[1] in "bdfhklt" else " low"}">{m[1]}</span>', out)
+    out = re.sub('(.)\u0302', lambda m: f'<span class="hat{"" if m[1].isupper() or m[1] in "bdfhklt" else " low"}">{m[1]}</span>', out)
     out = re.sub('\ue000\\s*→', '⟶', out)
     out = re.sub('\ue000\\s*(<sup>[^<]*</sup>)\\s*→', r'⟶\1', out)  # 箭头上方的标记
     out = re.sub(r' : ', '\u00a0:\u00a0', out)  # 判断式不在冒号两边和 ⊢ 后面折行
     out = re.sub(r'(?<=⊢) ', '\u00a0', out)
+    out = re.sub(r'⊢(?=[^\s<]|<code>|<i>)', '⊢\u00a0', out)
     out = out.replace('Γ ⊢', 'Γ\u00a0⊢')
     out = re.sub('\ue000\\s*↛', '↛', out)
+    out = re.sub(r'^(<code>)?▶(</code>)?', '<span class="out">▶</span>', out)
+    out = out.replace('<sup>▶</sup>', '<sup class="tri">▶</sup>')
     out = re.sub(r'\s*<sup>(′+)</sup>', r'\1', out)  # 这个字形本来就在上方
     return re.sub(r'</(mark|u)>(\s*)<\1>', r'\2', out)
+
+
+def wide_gap(chars):
+    row = sorted((c for c in chars if c.c.strip()), key=lambda c: c.x0)
+    return any(b.x0 - a.x1 > 9 for a, b in zip(row, row[1:]))
 
 
 def underline(chars, hs):
@@ -219,7 +246,14 @@ def underline(chars, hs):
     for h in hs:
         y, x0, x1 = h
         hit = [c for c in chars if .8 < y - c.y < 3.6 and not small(c) and inside(c, x0, x1)]
-        if hit and min(y - c.y for c in hit) > 2.65:  # 稍远的可能是分数线：同一行的字紧挨着伸到线外的才是下划线
+        if hit and max(min(c.x0 for c in hit) - x0, x1 - max(c.x1 for c in hit)) > 2.5:
+            hit = False  # 比上面的字宽，是分数线
+        elif hit and '(' not in text_of(hit) and wide_gap(hit):
+            hit = False  # 上面有几个分开的前提
+        elif hit and min(y - c.y for c in hit) > 2.3 and (under := [q for l in to_lines([c for c in chars if y + 6 < c.y < y + 13.5]) for q in segments(l, 9) if q.x0 < x1 and q.x1 > x0]) \
+                and all(abs((q.x0 + q.x1 - x0 - x1) / 2) > 4 for q in under):
+            pass  # 下面的字没有跟横线居中对齐，是下一行，不是结论
+        elif hit and min(y - c.y for c in hit) > 2.65:  # 稍远的可能是分数线：同一行的字紧挨着伸到线外的才是下划线
             base = hit[0].y
             hit = any(abs(c.y - base) < 1 and c.c.strip() and (0 < x0 - (c.x0 + c.x1) / 2 < 7 or 0 < (c.x0 + c.x1) / 2 - x1 < 7) for c in chars)
         if hit:
@@ -291,6 +325,9 @@ def art_boxes(page, chars, hs, main):
             a, b = min(a, boxes[-1].y0), max(b, boxes.pop().y1)
         if boxes and a - boxes[-1].y1 < 40 and not any(boxes[-1].y1 < c.y < a for c in chars):
             a = boxes.pop().y0  # 中间没有字，是同一张图
+        for y, x0, x1 in hs:  # 方框的上下边
+            if (a - 8 < y < a or b < y < b + 8) and x1 - x0 < 80 and not any(inside(c, x0, x1) and y - 12 < c.y < y + 13 and not a < c.y < b for c in chars):
+                a, b = min(a, y - 1), max(b, y + 1.5)
         boxes.append(pymupdf.Rect(main - 30, a, main + 342, b))
     return boxes
 
@@ -391,6 +428,9 @@ def rule_rows(rules, lines):
         row.append(r) if row else rows.append([r])
     out = []
     for row in rows:
+        row = [r for r in row if r.prem or r.conc]
+        if not row:
+            continue  # 框线之类，不是规则
         row.sort(key=lambda r: r.x0)
         cells = [(r.x0, r.html()) for r in row]
         if len(row) > 1:
@@ -470,6 +510,9 @@ class Book:
         for top, bottom in zip(frames[::2], frames[1::2]):
             chars = self.figure(blocks, chars, hs, vs, top, bottom)
             hs = [h for h in hs if not top[0] - 1 <= h[0] <= bottom[0] + 1]
+        for box in self.boxed_tables(chars, hs):
+            chars = self.table(blocks, chars, box[0][0], box[-1][0], boxed=True)
+            hs = [h for h in hs if h not in box]
         for h in hs[:]:
             end = self.table_end(chars, h)
             if end:
@@ -514,6 +557,19 @@ class Book:
         used = set(map(id, cap + head + body))
         return [c for c in chars if id(c) not in used]
 
+    def boxed_tables(self, chars, hs):
+        """带框的表格：几条左右端都相同的长横线，中间没有小节标题。"""
+        out = []
+        for h in hs:
+            if not 250 < h[2] - h[1] < 345:
+                continue
+            last = out[-1] if out else None
+            if last and abs(last[-1][1] - h[1]) < 1.5 and abs(last[-1][2] - h[2]) < 1.5 and not any(c.font == 'Ga' and last[-1][0] < c.y < h[0] for c in chars):
+                last.append(h)
+            else:
+                out.append([h])
+        return [b for b in out if len(b) > 2]
+
     def table_end(self, chars, h):
         """表格是一行表头、一条横线、下面若干行都分成几栏；返回最后一行的 y。"""
         y, x0, x1 = h
@@ -527,7 +583,7 @@ class Book:
             end = b.y
         return end
 
-    def table(self, blocks, chars, top, bottom):
+    def table(self, blocks, chars, top, bottom, boxed=False):
         body = [c for c in chars if top < c.y < bottom]
         rows = [(l.y, segments(l, 7)) for l in to_lines(body)]
         xs = []
@@ -536,11 +592,19 @@ class Book:
                 if not any(abs(s.x0 - x) < 6 for x in xs):
                     xs.append(s.x0)
         xs.sort()
+        if boxed:  # 表头居中，和下面的格子左端不齐，按左右范围有没有重叠分栏
+            spans = []
+            for a, b in sorted((q.x0, q.x1) for _, segs in rows for q in segs):
+                if spans and a < spans[-1][1] + 3:
+                    spans[-1][1] = max(b, spans[-1][1])
+                else:
+                    spans.append([a, b])
+            xs = [a for a, _ in spans]
         trs = []
         for i, (y, segs) in enumerate(rows):
             cells = [''] * len(xs)
             for s in segs:
-                cells[min(range(len(xs)), key=lambda k: abs(xs[k] - s.x0))] += render(s.chars, y)
+                cells[max(k for k in range(len(xs)) if xs[k] <= s.x0 + .1) if boxed else min(range(len(xs)), key=lambda k: abs(xs[k] - s.x0))] += render(s.chars, y)
             tag = 'th' if i == 0 else 'td'
             trs.append('<tr>' + ''.join(f'<{tag}>{c}</{tag}>' for c in cells) + '</tr>')
         blocks.append((top, ('html', f'<div class="table"><table><thead>{trs[0]}</thead><tbody>{"".join(trs[1:])}</tbody></table></div>')))
@@ -551,9 +615,11 @@ def fig_line(l, left, edge, deep):
     segs = segments(l, 9)
     # 没有横线的规则（公理）：行末带 (规则名)。
     t = text_of(l.chars)
-    m = re.search(r'\([A-Z][A-Za-z]*-[A-Za-z0-9]+\)$', t)
+    m = re.search(r'\([A-Z][A-Za-z]*(-[A-Za-z0-9]+)+\)$', t)
     if m and l.chars[-2].font in SMALLCAPS:
-        k = len(l.chars) - len(m[0])
+        k = len(l.chars)
+        while len(text_of(l.chars[k:])) < len(m[0]):  # 连字 fi、fl 是一个字符两个字母
+            k -= 1
         body = l.chars[:k]
         while body and body[-1].c == ' ':
             body.pop()
@@ -586,7 +652,7 @@ class Out:
             self.html.append(f'{p["open"]}{p["text"]}{p["close"]}')
             self.para = None
         if self.disp:
-            self.html.append('<div class="disp">' + ''.join(self.display_lines()) + '</div>')
+            self.html.append(self.display_html())
             self.disp = None
         self.html += self.after
         self.after = []
@@ -663,26 +729,27 @@ class Out:
         x = l.x0
         small_print = f0.size < 7.5 and f0.font != 'FG'
         plain = text_of(l.chars)
-        item = re.match(r'(\d+|[a-z])\.\s', plain) and f0.font == 'F8'
+        item = f0.font == 'F8' and (re.match(r'(\d+|[a-z]|[ivx]+)\.\s', plain) or not 0 < gap < 13.2 and re.match(r'\((\d|[a-z])\)\s', plain))
         code = f0.font in ('FR', 'FT', 'FG', 'FD')
-        tight = gap < 14.6 or fresh
+        tall = any(small(c) and c.y - l.y < -7 for c in l.chars)  # 箭头上方有标记，行距被撑大
+        tight = gap < (18.6 if tall else 14.6) or fresh
         words = any(c.font in ('F8', 'F3', 'FU', 'FQ') and c.c.isalpha() for c in l.chars)
+        prose = sum(c.font == 'F8' and c.c.isalpha() for c in l.chars)
         if x - main < 3 and not item:
             self.list = None
         # 接在上一段后面
-        if self.para and not self.para['text'].endswith('□</span>') and not num and not code and not item and tight and (words or gap < 13.2) and abs(x - main - self.para['left']) < 2 and len(segs) == 1:
+        if self.para and not self.para['text'].endswith('□</span>') and not num and not code and not item and tight and (words or tall or gap < 13.2) and abs(x - main - self.para['left']) < 2 and (len(segs) == 1 or prose > 20):
             self.para['text'] = self.book.join(self.para['text'], text)
             return
         if num:
             self.start(f'<span class="num">{num}</span> {text}', 0, '<p class="stmt">')
         elif item:
-            m = re.match(r'(\d+|[a-z])\.\s*', re.sub('<[^>]+>', '', text))
             body = [c for c in l.chars]
-            k = plain.index('.') + 1
+            k = item.end()
             while body[k].c == ' ':
                 k += 1
             self.list = body[k].x0 - main
-            self.start(render(body[k:], l.y) + qed, self.list, f'<div class="item"><span>{m[1]}.</span><p>', '</p></div>')
+            self.start(render(body[k:], l.y) + qed, self.list, f'<div class="item"><span>{item[0].strip()}</span><p>', '</p></div>')
         elif small_print:
             self.start(text, 0, '<p class="small">')
         elif not code and len(segs) == 1 and words and self.list and abs(x - main - self.list) < 2.2:
@@ -691,43 +758,71 @@ class Out:
             self.start(text, 0)
         elif not code and len(segs) == 1 and x - main < 26 and self.para and self.para['open'].startswith('<div class="item"') and tight:
             self.para['text'] = self.book.join(self.para['text'], text)
+        elif not code and len(segs) == 1 and (l.x1 > right - 30 and sum(c.font == 'F8' and c.c.isalpha() for c in l.chars) > 14 or l.x1 > right - 5 and sum(c.font == 'F8' and c.c.isalpha() for c in l.chars) > 7):
+            left = x - main  # 证明里各种情况下面缩进的正文，一行排满的才算
+            self.start(text, left, f'<p style="margin-left:{min(left / EM, 3):.1f}em">')
         else:
             self.display(l, segs, main, right, qed, gap)
 
     def display(self, l, segs, main, right, qed, gap):
+        if re.match(r'(Subc|C)ase\b', text_of(l.chars)):
+            self.close()  # 每种情况自成一组，不跟上一种对齐
+        segs = segments(l, 8)
         if self.para:
             self.close()
         if self.disp is None:
             self.disp = []
         self.disp.append((l, segs, main, right, qed, gap))
 
-    def display_lines(self):
+    def display_html(self):
         # 同一组里任何一行的栏起点，对其他行也算分栏，这样等号等能对齐。
-        tabs = {round(s.x0 - main) for _, segs, main, right, _, _ in self.disp for s in segs[1:] if abs(s.x1 - right) >= 4}
-        for n, (l, segs, main, right, qed, gap) in enumerate(self.disp):
+        tabs = []
+        for x in sorted(q.x0 - main for _, segs, main, right, _, _ in self.disp for q in segs[1:] if abs(q.x1 - right) >= 4):
+            if not tabs or x - tabs[-1] > 2.5:
+                tabs.append(x)
+        rows = []
+        for l, segs, main, right, qed, gap in self.disp:
             parts = []
-            for s in segs:
+            for q in segs:
                 cut = 0
-                for k in range(1, len(s.chars)):
-                    if s.chars[k - 1].c == ' ' and s.chars[k].c != ' ' and any(abs(s.chars[k].x0 - main - t) < 1 for t in tabs):
-                        parts.append(s.chars[cut:k])
+                for k in range(1, len(q.chars)):
+                    if q.chars[k - 1].c == ' ' and (q.chars[k].c in '=:|→⇒∈<≡\ue000' or small(q.chars[k])) and any(abs(q.chars[k].x0 - main - t) < 1 for t in tabs):
+                        parts.append(q.chars[cut:k])
                         cut = k
-                parts.append(s.chars[cut:])
+                parts.append(q.chars[cut:])
+            note = ''
+            if len(parts) > 1 and abs(max(c.x1 for c in parts[-1]) - right) < 4 and (parts[-1][0].font in ITALIC | SMALLCAPS | {'F8'}):
+                note = f'<span class="note">{render(parts.pop(), l.y)}</span>'
+            rows.append((l, main, [(p[0].x0 - main, render(p, l.y).strip()) for p in parts], note + qed, gap))
+        grid = tabs and len(rows) > 1
+        out = ''
+        for n, (l, main, cells, tail, gap) in enumerate(rows):
             if n and gap > 16:
-                yield '<div class="gap"></div>'
-            last = parts[-1]
-            note = len(parts) > 1 and abs(max(c.x1 for c in last) - right) < 4
-            body = parts[:-1] if note else parts
-            cells = ''
-            for i, cs in enumerate(body):
-                h = render(cs, l.y).strip()
-                if i + 1 < len(body):
-                    cells += f'<span class="tab" style="--w:{(body[i + 1][0].x0 - cs[0].x0) / EM:.1f}em">{h}</span>'
-                else:
-                    cells += f'<span>{h}</span>'
-            if note:
-                cells += f'<span class="note">{render(last, l.y)}</span>'
-            yield f'<div class="ln" style="--in:{max(0, l.x0 - main) / EM:.1f}em">{cells}{qed}</div>'
+                out += '<div class="gap"></div>'
+            body = ''
+            if grid:
+                cols = []  # [栏号, 栏内缩进, 内容]
+                for x, h in cells:
+                    c = sum(t < x + 2.5 for t in tabs)
+                    pad = max(0, x - (tabs[c - 1] if c else 0))
+                    if cols and cols[-1][0] >= c:
+                        cols[-1][2] += '\u2003' + h
+                    else:
+                        cols.append([c, pad if pad > 2.5 else 0, h])
+                for k, (c, pad, h) in enumerate(cols):
+                    end = cols[k + 1][0] + 1 if k + 1 < len(cols) else len(tabs) + 2
+                    style = f'grid-column:{c + 1}/{end}' + (f';--in:{pad / EM:.1f}em' if pad else '')
+                    body += f'<span class="cell" style="{style}">{h}</span>'
+                out += f'<div class="ln" style="--at:{max(0, cells[0][0]) / EM:.1f}em">{body}{tail and f"""<span class="tail">{tail}</span>"""}</div>'
+                continue
+            for k, (x, h) in enumerate(cells):
+                body += f'<span class="tab" style="--w:{(cells[k + 1][0] - x) / EM:.1f}em">{h}</span>' if k + 1 < len(cells) else f'<span>{h}</span>'
+            out += f'<div class="ln" style="--in:{max(0, l.x0 - main) / EM:.1f}em">{body}{tail}</div>'
+        if not grid:
+            return f'<div class="disp">{out}</div>'
+        # 最后一栏在手机上剩不下多少宽度时，窄屏退回逐行折行。
+        wide = ' wide' if tabs[-1] / EM > 14 and max(l.x1 - m for l, m, *_ in rows) / EM > 24 else ''
+        return f'<div class="disp grid{wide}" style="--n:{len(tabs)}">{out}</div>'
 
     def note(self, l):
         text = render(l.chars, l.y)
