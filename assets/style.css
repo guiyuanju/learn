@@ -78,18 +78,27 @@ progress::-moz-progress-bar { background: var(--accent); }
 
 /* 英文教科书（build/tapl.py 的输出） */
 [lang="en"] { hyphens: auto; }
-[lang="en"] code { font-size: .92em; }
+/* 英文书：正文和数学符号用同一套 STIX，程序里的项用窄体等宽字，字高一致，靠衬线和等宽区分。 */
+@font-face { font-family: Book; src: url(fonts/text.woff2); font-display: swap; }
+@font-face { font-family: Book; src: url(fonts/text-italic.woff2); font-style: italic; font-display: swap; }
+@font-face { font-family: Book; src: url(fonts/text-bold.woff2); font-weight: 600 700; font-display: swap; }
+@font-face { font-family: BookMath; src: url(fonts/math.woff2); font-display: swap; }
+@font-face { font-family: BookCode; src: url(fonts/code.woff2); font-display: swap; }
+main[lang="en"] { font-family: Book, BookMath, serif; font-size: 1.08rem; line-height: 1.6; }
+main[lang="en"] code { font-family: BookCode, BookMath, ui-monospace, monospace; font-size: .92em; word-spacing: -.12em; }
+main[lang="en"] [lang="zh-CN"] { font-family: system-ui, "PingFang SC", sans-serif; font-size: 1rem; }
+.ink main[lang="en"] [lang="zh-CN"] { font-family: STSong, "Songti SC", serif; }
 sub, sup { font-size: .7em; line-height: 0; }
 .sc { font-variant: small-caps; }
 .num { font-weight: 600; margin-right: .4em; }
 .stmt { margin-top: 1.8rem; }
-.qed { float: right; margin-left: .6em; }
+.qed { float: right; margin-left: .6em; font-size: .8em; }
 .small { font-size: .88rem; }
 .item { display: flex; gap: .6em; margin: .5rem 0 .5rem .4em; }
 .item p { margin: 0; flex: 1; min-width: 0; }
 .disp { margin: 1.1rem 0; }
 .ln { display: flex; flex-wrap: wrap; padding-left: min(var(--in), 6em); }
-.tab { min-width: min(var(--w), 6em); }
+.tab { min-width: min(var(--w), 6em); padding-right: .8em; }
 .ln .note { margin-left: auto; padding-left: 1em; }
 .gap { height: .7rem; }
 .in { margin-left: 1.6em; }

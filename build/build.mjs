@@ -68,7 +68,8 @@ function parseOutline(book) {
 const asset = {}
 function assets() {
   mkdirSync(join(DIST, 'assets'), { recursive: true })
-  for (const f of readdirSync(join(ROOT, 'assets'))) {
+  cpSync(join(ROOT, 'assets/fonts'), join(DIST, 'assets/fonts'), { recursive: true })
+  for (const f of readdirSync(join(ROOT, 'assets')).filter(f => f !== 'fonts')) {
     const body = readFileSync(join(ROOT, 'assets', f))
     asset[f] = `${BASE}/assets/${f}?v=${createHash('sha256').update(body).digest('hex').slice(0, 8)}`
     writeFileSync(join(DIST, 'assets', f), body)

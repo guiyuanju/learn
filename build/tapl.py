@@ -205,9 +205,11 @@ def render(chars, y, plain=False):
         out += lead + h + trail
     out = re.sub('\ue000\\s*→', '⟶', out)
     out = re.sub('\ue000\\s*(<sup>[^<]*</sup>)\\s*→', r'⟶\1', out)  # 箭头上方的标记
-    out = re.sub(r'(?<= [:⊢]) (?=<)', '\u00a0', out)  # 不在判断式的 : 和 ⊢ 后面折行
+    out = re.sub(r' : ', '\u00a0:\u00a0', out)  # 判断式不在冒号两边和 ⊢ 后面折行
+    out = re.sub(r'(?<=⊢) ', '\u00a0', out)
+    out = out.replace('Γ ⊢', 'Γ\u00a0⊢')
     out = re.sub('\ue000\\s*↛', '↛', out)
-    out = re.sub(r'\s+<sup>′', '<sup>′', out)
+    out = re.sub(r'\s*<sup>(′+)</sup>', r'\1', out)  # 这个字形本来就在上方
     return re.sub(r'</(mark|u)>(\s*)<\1>', r'\2', out)
 
 
