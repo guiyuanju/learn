@@ -208,3 +208,6 @@ mark { background: var(--line); color: inherit; }
 .ink progress::-webkit-progress-bar { background: #fff; }
 .ink .chapters li { padding-top: .55rem; padding-bottom: .55rem; }
 @media print { .pg, .to-book, .bar, .end, .toc { display: none; } }
+
+/* 没有 JS 时只显示 noscript 里的说明 */
+html:not(.js) .needs-js { display: none; }

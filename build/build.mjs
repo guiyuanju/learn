@@ -69,9 +69,17 @@ const asset = {}
 function assets() {
   mkdirSync(join(DIST, 'assets'), { recursive: true })
   cpSync(join(ROOT, 'assets/fonts'), join(DIST, 'assets/fonts'), { recursive: true })
+  const digest = b => createHash('sha256').update(b).digest('hex').slice(0, 8)
+  const sync = digest(readFileSync(join(ROOT, 'assets/sync.js')))
   for (const f of readdirSync(join(ROOT, 'assets')).filter(f => f !== 'fonts')) {
-    const body = readFileSync(join(ROOT, 'assets', f))
-    asset[f] = `${BASE}/assets/${f}?v=${createHash('sha256').update(body).digest('hex').slice(0, 8)}`
+    let body = readFileSync(join(ROOT, 'assets', f))
+    // import 也要带版本号：新的 app.js 配上缓存里旧的 sync.js，整个脚本都不会执行。
+    if (f === 'app.js') {
+      const text = body.toString()
+      body = text.replace("'./sync.js'", `'./sync.js?v=${sync}'`)
+      if (body === text) throw new Error('app.js 里没找到 ./sync.js 的 import')
+    }
+    asset[f] = `${BASE}/assets/${f}?v=${digest(body)}`
     writeFileSync(join(DIST, 'assets', f), body)
   }
 }
@@ -127,7 +135,7 @@ function buildSealed(book) {
       body: `${bookBar(book)}
 <main class="read" lang="en">
 <div data-sealed="${BASE}/${book.id}/${c.path}.bin"><h1>${esc(c.title)}</h1>
-<p lang="zh-CN" data-sealed-state>这一章是加密的，需要 JavaScript 才能打开。</p></div>
+<p lang="zh-CN" data-sealed-state><noscript>这一章是加密的，需要 JavaScript 才能打开。</noscript><span class="needs-js">正在打开……如果一直停在这里，请刷新页面。</span></p></div>
 ${i < 0 ? '' : footer(book, chapters, i).replace('<footer', '<footer lang="zh-CN"')}
 </main>`,
     })
@@ -238,7 +246,7 @@ page('settings', {
 <p class="no-ink">颜色　<button type="button" data-theme-set="">跟随系统</button> <button type="button" data-theme-set="light">浅色</button> <button type="button" data-theme-set="dark">深色</button></p>
 <p>字号　<button type="button" data-size="-1">小一点</button> <button type="button" data-size="1">大一点</button></p>
 <h2>同步</h2>
-<p data-sync-state>需要 JavaScript。</p>
+<p data-sync-state><noscript>需要 JavaScript。</noscript></p>
 <form data-unlock hidden><input class="offscreen" type="text" id="username" name="username" autocomplete="username" value="learn" readonly tabindex="-1" aria-hidden="true"><input type="password" id="password" name="p" autocomplete="current-password" autocapitalize="off" aria-label="密码" placeholder="密码"> <button>解锁</button></form>
 <p><button type="button" data-lock hidden>在这台设备上锁定</button></p>
 <div data-pin hidden><h2>固定到 Kindle 主屏幕</h2>
