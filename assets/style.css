@@ -7,6 +7,8 @@
   :root { --bg: #141416; --fg: #e4e4e7; --dim: #9a9aa2; --line: #34343a; --soft: #1f1f23; --accent: #7ab8f5; }
 }
 * { box-sizing: border-box; }
+/* 密码管理器靠用户名字段保存和匹配；display:none 的字段会被忽略。 */
+.offscreen { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 [hidden] { display: none !important; }
 html { font-size: calc(17px * var(--size)); -webkit-text-size-adjust: 100%; }
 body {

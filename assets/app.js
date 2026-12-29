@@ -212,6 +212,7 @@ async function settings() {
   })
   if (!vault) await loadVault().catch(() => {})
   show()
+  if (!form.hidden && matchMedia('(hover: hover)').matches && !ink()) form.p.focus()
 }
 
 /* ---- 搜索 ---- */

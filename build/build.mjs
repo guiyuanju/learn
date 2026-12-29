@@ -196,7 +196,7 @@ page('settings', {
 <p>字号　<button type="button" data-size="-1">小一点</button> <button type="button" data-size="1">大一点</button></p>
 <h2>同步</h2>
 <p data-sync-state>需要 JavaScript。</p>
-<form data-unlock hidden><input type="password" name="p" autocomplete="current-password" autocapitalize="off" aria-label="密码" placeholder="密码"> <button>解锁</button></form>
+<form data-unlock hidden><input class="offscreen" type="text" id="username" name="username" autocomplete="username" value="learn" readonly tabindex="-1" aria-hidden="true"><input type="password" id="password" name="p" autocomplete="current-password" autocapitalize="off" aria-label="密码" placeholder="密码"> <button>解锁</button></form>
 <p><button type="button" data-lock hidden>在这台设备上锁定</button></p>
 <div data-pin hidden><h2>固定到 Kindle 主屏幕</h2>
 <p>打开下面的链接，再用浏览器菜单把页面固定到主屏幕。以后从那里进入，不用再输密码。链接里带有密钥，不要发给别人。</p>
