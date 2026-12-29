@@ -33,10 +33,12 @@ export async function openVault(vault, key) {
 }
 
 // 正文：12 字节 iv + AES-GCM(gzip(html))。
-export async function openSealed(buf, cek) {
+export const openSealed = async (buf, cek) => (await openBytes(buf, cek)).text()
+// 原书的页面图用同样的格式，取出来是 WebP。
+export async function openBytes(buf, cek) {
   const key = await importKey(unb64(cek))
   const zip = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12))
-  return new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+  return new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream('gzip')))
 }
 
 export class Remote {

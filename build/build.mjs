@@ -113,8 +113,10 @@ const bookBar = book => bar(`${home}<a href="${BASE}/${book.id}/">${esc(book.tit
 // 有版权的书：仓库里只有密文，页面是空壳，由 app.js 解锁后填入正文。
 function buildSealed(book) {
   const dir = join(ROOT, 'content', book.id)
-  const stray = readdirSync(dir).filter(f => f !== 'book.json' && !f.endsWith('.bin'))
+  const stray = readdirSync(dir).filter(f => !['book.json', 'pages'].includes(f) && !f.endsWith('.bin'))
+    .concat(existsSync(join(dir, 'pages')) ? readdirSync(join(dir, 'pages')).filter(f => !/^\d+\.bin$/.test(f)) : [])
   if (stray.length) throw new Error(`content/${book.id} 只能放密文，多了：${stray}`)
+  if (existsSync(join(dir, 'pages'))) cpSync(join(dir, 'pages'), join(DIST, book.id, 'pages'), { recursive: true })
   const all = JSON.parse(read(`content/${book.id}/book.json`))
   const chapters = all.filter(c => !c.path.startsWith('app')) // 附录不计入进度
   all.forEach(c => {

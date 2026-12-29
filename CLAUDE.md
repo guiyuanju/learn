@@ -9,7 +9,8 @@
 - `build/build.mjs`：把 `content/` 生成为 `dist/`；有死链或目录里有缺文件的章节就报错。支持的写法：标准 Markdown、`::: tip|info|warning|details`、`$...$` 公式。
 - `assets/app.js`、`assets/sync.js`、`assets/style.css`：前端，不用框架。
 - `build/tapl.py`：把 TAPL 的 PDF 按坐标和字体转成可重排的 HTML，输出只能放仓库外（`../refs/tapl/html`）；`npm run seal -- tapl ../refs/tapl/html ch09` 加密成 `content/tapl/ch09.bin`，内容密钥在本机钥匙串（`learn-content-key`）。
-- `topics.json` 里 `"sealed": true` 的书，`content/<书 id>/` 只有密文和章标题，页面是空壳，解锁后由 `app.js` 填入正文。
+- `build/pages.py`：把原书每页画成 WebP（输出 `../refs/tapl/pages`，文件名是书上印的页码），同样用 `npm run seal -- tapl ../refs/tapl/pages` 加密成 `content/tapl/pages/<页码>.bin`。正文里的 `.pg` 按钮标出原书换页的位置，点它或「原书」按钮切到那一页；转换可能有错，以原书页面为准。
+- `topics.json` 里 `"sealed": true` 的书，`content/<书 id>/` 只有密文（含 `pages/`）和章标题，页面是空壳，解锁后由 `app.js` 填入正文。
 - `build/vault.mjs`：把 GitHub token 和内容密钥用密码加密成 `vault.json`，只由用户在自己的终端里运行。
 - 推送到 `main` 后由 `.github/workflows/deploy.yml` 测试、构建、发布。
 

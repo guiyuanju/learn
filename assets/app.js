@@ -1,4 +1,4 @@
-import { merge, same, deriveKey, importKey, keyToHash, openVault, openSealed, unb64, Remote } from './sync.js'
+import { merge, same, deriveKey, importKey, keyToHash, openVault, openSealed, openBytes, unb64, Remote } from './sync.js'
 
 const BASE = '/learn'
 const root = document.documentElement, body = document.body
@@ -197,10 +197,64 @@ async function openPage() {
     const t = document.createElement('template')
     t.innerHTML = await openSealed(await r.arrayBuffer(), secret.cek)
     box.replaceWith(t.content)
+    setupPages()
     if (ink()) fitWide()
     dispatchEvent(new Event('learn:content'))
     if (!ink() && location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView()
   } catch (e) { state.textContent = `打不开这一章（${e.message}）。` }
+}
+
+/* ---- 对照原书：正文里的页码和「原书」按钮切到那一页的原样图 ---- */
+function setupPages() {
+  const marks = $$('.pg')
+  if (!marks.length) return
+  const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e }
+  const nums = marks.map(m => Number(m.dataset.n)), dir = location.pathname.replace(/[^/]*$/, 'pages/')
+  const img = el('img', { alt: '' }), note = el('p', {}), title = el('b', {})
+  const btn = (text, fn) => { const b = el('button', { type: 'button', textContent: text }); b.addEventListener('click', fn); return b }
+  const prev = btn('‹', () => show(at - 1)), next = btn('›', () => show(at + 1))
+  prev.ariaLabel = '上一页'; next.ariaLabel = '下一页'
+  const zoom = btn('放大', () => { zoom.textContent = view.classList.toggle('zoom') ? '缩小' : '放大' })
+  const view = el('div', { className: 'sheet' }, note, img)
+  const box = el('dialog', { className: 'book', lang: 'zh-CN' }, el('div', { className: 'tools' }, btn('返回', () => box.close()), title, prev, next, zoom), view)
+  let at = 0, from = 0, turn = 0, url
+  async function show(i) {
+    at = i
+    const mine = ++turn, n = nums[i]
+    title.textContent = `原书第 ${n} 页`
+    prev.disabled = i === 0; next.disabled = i === nums.length - 1
+    img.hidden = true; note.hidden = false; note.textContent = '正在打开……'
+    try {
+      const r = await fetch(`${dir}${n}.bin`)
+      if (!r.ok) throw new Error(r.status)
+      const blob = new Blob([await (await openBytes(await r.arrayBuffer(), secret.cek)).arrayBuffer()], { type: 'image/webp' })
+      if (mine !== turn) return
+      if (url) URL.revokeObjectURL(url)
+      img.src = url = URL.createObjectURL(blob)
+      img.alt = title.textContent
+      img.hidden = false; note.hidden = true; view.scrollTo(0, 0)
+    } catch (e) { if (mine === turn) note.textContent = `打不开这一页（${e.message}）。` }
+  }
+  const open = i => { from = i; box.showModal(); show(i) }
+  // 在原书里翻过页，回来时正文也跟到那一页。
+  box.addEventListener('close', () => { turn++; if (at !== from) { location.hash = ''; location.hash = marks[at].id } })
+  // 不让墨水屏的点击翻页和按键翻动底下的正文。
+  box.addEventListener('click', e => e.stopPropagation())
+  box.addEventListener('keydown', e => {
+    e.stopPropagation()
+    if (e.key === 'ArrowLeft' && at > 0) show(at - 1)
+    if (e.key === 'ArrowRight' && at < nums.length - 1) show(at + 1)
+  })
+  document.body.append(box)
+  marks.forEach((m, i) => { m.setAttribute('aria-label', `看原书第 ${nums[i]} 页`); m.addEventListener('click', () => open(i)) })
+  const here = () => {
+    let i = 0
+    marks.forEach((m, k) => { const r = m.getBoundingClientRect(); if (ink() ? r.left < innerWidth : r.top < innerHeight * .4) i = k })
+    return i
+  }
+  const go = el('button', { type: 'button', className: 'to-book', lang: 'zh-CN', textContent: '原书' })
+  go.addEventListener('click', () => open(here()))
+  ink() ? $('.bar nav:last-child').append(go) : document.body.append(go)
 }
 
 // 墨水屏不能横向滑动，太宽的推导树缩小到一屏宽。

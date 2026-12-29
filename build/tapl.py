@@ -527,7 +527,7 @@ class Book:
         chars = [c for c in chars if c.y > 50 and c.size < 40]  # 去掉页眉和大号章号
         if not chars:
             return
-        out.new_page()
+        out.new_page(page.number - 21)
         main = 167 if page.number % 2 == 0 else 163  # 正文左边界只取决于奇偶页
         right = main + 334
 
@@ -685,10 +685,35 @@ def fig_line(l, left, edge, deep):
 class Out:
     def __init__(self, book):
         self.book, self.html, self.para, self.title = book, [], None, ''
+        self.marks = []
         self.after, self.disp, self.y, self.notes, self.fresh, self.list = [], None, 0, [], False, None
 
-    def new_page(self):
+    def new_page(self, no):
         self.fresh = True
+        self.marks.append(no)
+
+    def mark(self):
+        """原书页码：点它切到原书的那一页。号码放在属性里，不混进正文。"""
+        h = ''.join(f'<button type="button" class="pg" id="p{n}" data-n="{n}"></button>' for n in self.marks)
+        self.marks = []
+        return h
+
+    def place(self, put, *args, **kw):
+        """排一行或一块；如果它是这一页的第一样东西，在它开始的地方放页码。"""
+        para, disp, text = self.para, self.disp, self.para and self.para['text']
+        put(*args, **kw)
+        if not self.marks or self.after and self.para is para and para and para['text'] == text:
+            return  # 先放到段落后面的浮动图，等段落接上再标
+        if para and self.para is para:
+            t = para['text']
+            at = len(text) + (t[len(text):len(text) + 1] == ' ') if t.startswith(text) and not text.endswith('-') else re.search(r'[A-Za-z]+(?:-[A-Za-z]+)*-?(?:</[a-z]+>)*$', text).start()
+            para['text'] = t[:at] + self.mark() + t[at:]
+        elif disp and self.disp is disp:
+            return  # 跨页的陈列块中间不插
+        elif self.para or self.disp or not self.html:
+            self.html.append(self.mark())
+        else:
+            self.html.insert(len(self.html) - 1, self.mark())
 
     def close(self):
         if self.para:
@@ -702,6 +727,9 @@ class Out:
         self.after = []
 
     def block(self, h, floating=False):
+        self.place(self._block, h, floating)
+
+    def _block(self, h, floating):
         if floating and self.para:
             self.after.append(h)  # 浮动图表不打断跨页的段落
         else:
@@ -714,6 +742,9 @@ class Out:
         self.para = {'text': text, 'left': left, 'open': open_, 'close': close}
 
     def line(self, l, main, right):
+        self.place(self._line, l, main, right)
+
+    def _line(self, l, main, right):
         if not l.chars:
             return
         gap, fresh = l.y - self.y, self.fresh
@@ -881,6 +912,8 @@ class Out:
 
     def finish(self):
         self.close()
+        if self.marks:
+            self.html.append(self.mark())
         body = '\n'.join(self.html)
         rest = ''
         for n, t in self.notes:
