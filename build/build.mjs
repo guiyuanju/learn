@@ -2,6 +2,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createHash } from 'node:crypto'
+import { buildSync } from 'esbuild'
 import MarkdownIt from 'markdown-it'
 import container from 'markdown-it-container'
 import mathjax from 'markdown-it-mathjax3'
@@ -70,15 +71,13 @@ function assets() {
   mkdirSync(join(DIST, 'assets'), { recursive: true })
   cpSync(join(ROOT, 'assets/fonts'), join(DIST, 'assets/fonts'), { recursive: true })
   const digest = b => createHash('sha256').update(b).digest('hex').slice(0, 8)
-  const sync = digest(readFileSync(join(ROOT, 'assets/sync.js')))
-  for (const f of readdirSync(join(ROOT, 'assets')).filter(f => f !== 'fonts')) {
-    let body = readFileSync(join(ROOT, 'assets', f))
-    // import 也要带版本号：新的 app.js 配上缓存里旧的 sync.js，整个脚本都不会执行。
-    if (f === 'app.js') {
-      const text = body.toString()
-      body = text.replace("'./sync.js'", `'./sync.js?v=${sync}'`)
-      if (body === text) throw new Error('app.js 里没找到 ./sync.js 的 import')
-    }
+  // 打包成一个文件：Kindle 的内核早于 Chromium 80，不认识 ?. 和 ??；分开的文件还会新旧混用缓存。
+  const app = buildSync({
+    entryPoints: [join(ROOT, 'assets/app.js')], bundle: true, write: false, format: 'esm',
+    target: 'chrome75', charset: 'utf8', legalComments: 'none',
+  }).outputFiles[0].contents
+  for (const f of ['app.js', 'style.css']) {
+    const body = f === 'app.js' ? app : readFileSync(join(ROOT, 'assets', f))
     asset[f] = `${BASE}/assets/${f}?v=${digest(body)}`
     writeFileSync(join(DIST, 'assets', f), body)
   }

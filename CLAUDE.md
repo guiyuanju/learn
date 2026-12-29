@@ -7,7 +7,7 @@
 - `topics.json`：领域和其中的书，手改。
 - `content/<书 id>/`：正文 Markdown。`outline.md` 是这本书唯一的目录来源，章节行的格式是 `### [第N章 标题](/partXX/chYY) 难度`，没有难度标记的行（附录）不计入进度。
 - `build/build.mjs`：把 `content/` 生成为 `dist/`；有死链或目录里有缺文件的章节就报错。支持的写法：标准 Markdown、`::: tip|info|warning|details`、`$...$` 公式。
-- `assets/app.js`、`assets/sync.js`、`assets/style.css`：前端，不用框架。
+- `assets/app.js`、`assets/sync.js`、`assets/old.js`、`assets/style.css`：前端，不用框架。
 - `build/tapl.py`：把 TAPL 的 PDF 按坐标和字体转成可重排的 HTML，输出只能放仓库外（`../refs/tapl/html`）；`npm run seal -- tapl ../refs/tapl/html ch09` 加密成 `content/tapl/ch09.bin`，内容密钥在本机钥匙串（`learn-content-key`）。
 - `build/pages.py`：把原书每页画成 WebP（输出 `../refs/tapl/pages`，文件名是书上印的页码），同样用 `npm run seal -- tapl ../refs/tapl/pages` 加密成 `content/tapl/pages/<页码>.bin`。正文里的 `.pg` 按钮标出原书换页的位置，点它或「原书」按钮切到那一页；转换可能有错，以原书页面为准。
 - `topics.json` 里 `"sealed": true` 的书，`content/<书 id>/` 只有密文（含 `pages/`）和章标题，页面是空壳，解锁后由 `app.js` 填入正文。
@@ -21,7 +21,7 @@
 ## 约束
 
 - 仓库是公开的：明文的 token、密码和有版权的正文不能提交，历史里也不行。加密过的 `vault.json` 可以提交。
-- 正文页面不依赖 JS。Kindle（2026 Paperwhite，固件 5.20.3）是 Chromium 144，关了 JIT 所以没有 WebAssembly，固定 2 倍缩放，按屏幕分辨率算约 632 px 宽；浏览器标识里没有 Kindle，所以墨水屏模式靠网址 `#ink` 或设置页打开，不自动识别。
+- 正文页面不依赖 JS。用户的 Kindle 上，浏览器内核早于 Chromium 80（2026-12-29 实测：不认识 `?.`，报错和 Chromium 75 一致；拆固件 5.20.3 得到的 Chromium 144 与真机不符），所以脚本由 esbuild 打包成 chrome75 语法，缺的接口补在 `assets/old.js`，样式的退路写在 `.old` 下，改前端后用 Chromium 75 测。没有 WebAssembly 可用，按屏幕分辨率算约 632 px 宽；浏览器标识里没有 Kindle，所以墨水屏模式靠网址 `#ink` 或设置页打开，不自动识别。
 - Kindle 关掉浏览器后本地数据是否保留没有确认，所以密钥可以放在网址 `#ink&k=` 里，靠「固定到主屏幕」保存。
 - 页面不能无限期等 IndexedDB 或网络：等密钥时卡住会让设置按钮和加密正文一起失效，所以都有时限，失败要显示原因。IndexedDB 不能用时密钥退到 localStorage。模式按钮在 `build/head.js` 里处理，不依赖 `app.js`。
 - 进度存在 private 仓库 `learn-data` 的 `progress.json`，每章一条、较新的优先。远端内容当不可信数据处理：只接受 `sync.js` 里 `merge` 认识的字段，不当 HTML 渲染。

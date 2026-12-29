@@ -11,6 +11,8 @@
     "test": "node --test build/*.test.mjs"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
     "markdown-it": "^14.1.0",
     "markdown-it-container": "^4.0.0",
     "markdown-it-mathjax3": "^4.3.2",

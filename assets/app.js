@@ -1,3 +1,4 @@
+import './old.js'
 import { merge, same, deriveKey, importKey, keyToHash, openVault, openSealed, openBytes, unb64, Remote } from './sync.js'
 
 const BASE = '/learn'
@@ -190,6 +191,7 @@ function setupInk() {
 }
 
 /* ---- 加密的正文 ---- */
+let restoreError
 async function openPage() {
   const box = $('[data-sealed]')
   if (!box) return
@@ -351,14 +353,17 @@ async function searchPage() {
   q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200) })
 }
 
-setupInk()
-render()
-if (page === 'search') searchPage()
-if (page === 'settings') displaySettings()
-let restoreError
-await restore().catch(e => { restoreError = e })
-openPage()
-if (page === 'settings') settings()
-sync()
-addEventListener('online', () => sync())
-addEventListener('pageshow', e => { if (e.persisted) { loadLocal(); render(); sync() } })
+// 不用顶层 await：旧内核不认识。
+async function main() {
+  setupInk()
+  render()
+  if (page === 'search') searchPage()
+  if (page === 'settings') displaySettings()
+  await restore().catch(e => { restoreError = e })
+  openPage()
+  if (page === 'settings') settings()
+  sync()
+  addEventListener('online', () => sync())
+  addEventListener('pageshow', e => { if (e.persisted) { loadLocal(); render(); sync() } })
+}
+main()

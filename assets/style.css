@@ -147,12 +147,12 @@ sub, sup { font-size: .7em; line-height: 0; white-space: nowrap; overflow-wrap: 
 .calc figcaption { margin-top: 1rem; font-weight: 600; font-size: .92rem; }
 mark { background: var(--line); color: inherit; }
 
-/* 墨水屏（Kindle：Chromium 144，632 px 宽，无 JIT）：纯黑白、无动画、分栏后整页翻。 */
+/* 墨水屏（Kindle：旧内核，约 632 px 宽）：纯黑白、无动画、分栏后整页翻。 */
 .pg { all: unset; cursor: pointer; font: 500 .62rem/1.2 system-ui, sans-serif; color: var(--accent); border: 1px solid currentColor; border-radius: 4px; padding: .1em .35em; margin: 0 .3em 0 0; vertical-align: .15em; white-space: nowrap; scroll-margin-top: 5rem; }
 .pg::before { content: "p." attr(data-n); }
 .pg:focus-visible { outline: 2px solid var(--accent); }
 .to-book { position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: calc(1rem + env(safe-area-inset-bottom)); font-size: .85rem; padding: .45rem .9rem; box-shadow: 0 1px 6px #0003; }
-.book { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--fg); box-sizing: border-box; overflow: hidden; }
+.book { position: fixed; top: 0; left: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--fg); box-sizing: border-box; overflow: hidden; }
 .book[open] { display: flex; flex-direction: column; }
 .book .tools { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: calc(.5rem + env(safe-area-inset-top)) .8rem .5rem; border-bottom: 1px solid var(--line); font-size: .85rem; }
 .book .tools b { margin: 0 auto; }
@@ -169,7 +169,7 @@ mark { background: var(--line); color: inherit; }
 .ink .no-ink { display: none; }
 .ink body {
   font-family: Bookerly, STSong, "STSongMedium", "Songti SC", serif; line-height: 1.65;
-  height: 100dvh; overflow: hidden; display: flex; flex-direction: column;
+  height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column;
 }
 .ink .bar { padding: .3rem 28px; border-bottom: 1px solid #000; flex: none; }
 .ink .bar a, .ink .bar b { padding: .35rem .3rem; }
@@ -207,6 +207,36 @@ mark { background: var(--line); color: inherit; }
 .ink progress { height: 12px; border: 1px solid #000; border-radius: 0; background: #fff; }
 .ink progress::-webkit-progress-bar { background: #fff; }
 .ink .chapters li { padding-top: .55rem; padding-bottom: .55rem; }
+
+/* 旧内核（Kindle）：没有 flex 的 gap、min()/max()、:has、subgrid、overflow-wrap: anywhere。类名由 build/head.js 按有没有 dvh 加上。 */
+.old body, .old .disp:not(.grid) > .ln > :last-child { overflow-wrap: break-word; word-break: break-word; }
+.old .bar { padding: .6rem 1rem; }
+.ink.old .bar { padding: .3rem 28px; }
+.old .bar, .old .bar nav, .old .item, .old .rule, .old .prem, .old .calc h4, .old .fig-head, .old .g, .old .book .tools { gap: 0; }
+.old .bar nav > * + * { margin-left: 1.1rem; }
+.old .bar nav + nav { margin-left: 1rem; }
+.old .item > * + * { margin-left: .6em; }
+.old .rule { justify-content: center; }
+.old .calc .rule { justify-content: space-between; }
+.old .rule > * { margin: .15em .6em; }
+.old .rule > .name { margin-left: auto; }
+.old .prem > * + * { margin-left: 1.6em; }
+.old .calc h4 > * + *, .old .fig-head > * + *, .old .g > * + * { margin-left: 1em; }
+.old .book .tools > * { margin: .15rem .25rem; }
+.old .book .tools b { margin: 0 auto; }
+.old .to-book { right: 1rem; bottom: 1rem; }
+.old .ov::before { border-top: 1px solid; }
+.old .rule > .infer { margin-right: 3.6em; }
+.old .ln { padding-left: var(--in); }
+.old .tab { min-width: var(--w); }
+.old .cell { padding-left: var(--in, 0em); }
+@supports not (grid-template-columns: subgrid) {
+  .disp.grid { display: block; }
+  .grid > .ln { display: flex; flex-wrap: wrap; padding-left: var(--at, 0em); }
+  .grid > .ln > * + * { margin-left: .7em; }
+  .grid > .ln > .tail { margin-left: auto; }
+}
+
 @media print { .pg, .to-book, .bar, .end, .toc { display: none; } }
 
 /* 没有 JS 时只显示 noscript 里的说明 */

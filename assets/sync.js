@@ -1,3 +1,5 @@
+import { gunzipSync } from 'fflate'
+
 // 进度的存取和合并。进度先写本地，解锁后和 private 仓库里的 progress.json 双向合并。
 const enc = new TextEncoder(), dec = new TextDecoder()
 export const b64 = u => btoa(Array.from(new Uint8Array(u), c => String.fromCharCode(c)).join(''))
@@ -38,6 +40,7 @@ export const openSealed = async (buf, cek) => (await openBytes(buf, cek)).text()
 export async function openBytes(buf, cek) {
   const key = await importKey(unb64(cek))
   const zip = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12))
+  if (typeof DecompressionStream === 'undefined') return new Response(gunzipSync(new Uint8Array(zip)))
   return new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream('gzip')))
 }
 
