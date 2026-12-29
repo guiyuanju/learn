@@ -23,6 +23,7 @@
 - 仓库是公开的：明文的 token、密码和有版权的正文不能提交，历史里也不行。加密过的 `vault.json` 可以提交。
 - 正文页面不依赖 JS。Kindle（2026 Paperwhite，固件 5.20.3）是 Chromium 144，关了 JIT 所以没有 WebAssembly，固定 2 倍缩放，按屏幕分辨率算约 632 px 宽；浏览器标识里没有 Kindle，所以墨水屏模式靠网址 `#ink` 或设置页打开，不自动识别。
 - Kindle 关掉浏览器后本地数据是否保留没有确认，所以密钥可以放在网址 `#ink&k=` 里，靠「固定到主屏幕」保存。
+- 页面不能无限期等 IndexedDB 或网络：等密钥时卡住会让设置按钮和加密正文一起失效，所以都有时限，失败要显示原因。IndexedDB 不能用时密钥退到 localStorage。模式按钮在 `build/head.js` 里处理，不依赖 `app.js`。
 - 进度存在 private 仓库 `learn-data` 的 `progress.json`，每章一条、较新的优先。远端内容当不可信数据处理：只接受 `sync.js` 里 `merge` 认识的字段，不当 HTML 渲染。
 - 页面不引第三方脚本：同域的脚本能读到解锁后的 token。
 

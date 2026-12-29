@@ -49,19 +49,30 @@ async function render() {
 }
 
 /* ---- 解锁：密钥存 IndexedDB，不可导出 ---- */
+// 有的浏览器里 IndexedDB 的请求既不成功也不报错，所以限时，否则整页都卡在等密钥。
 const idb = (mode, fn) => new Promise((ok, no) => {
+  setTimeout(() => no(new Error('IndexedDB 没有响应')), 4000)
   const open = indexedDB.open('learn', 1)
   open.onupgradeneeded = () => open.result.createObjectStore('keys')
   open.onerror = () => no(open.error)
   open.onsuccess = () => {
-    const tx = open.result.transaction('keys', mode), r = fn(tx.objectStore('keys'))
-    tx.oncomplete = () => { open.result.close(); ok(r.result) }
-    tx.onerror = () => no(tx.error)
+    try {
+      const tx = open.result.transaction('keys', mode), r = fn(tx.objectStore('keys'))
+      tx.oncomplete = () => { open.result.close(); ok(r.result) }
+      tx.onerror = tx.onabort = () => no(tx.error)
+    } catch (e) { no(e) }
   }
 })
+// IndexedDB 不能用时密钥才放 localStorage：同域脚本本来就能用密钥解开 vault，没有多暴露什么。
+const loadKey = async () => {
+  const raw = store.get('learn.key')
+  return raw ? importKey(unb64(raw)) : idb('readonly', s => s.get('key')).catch(() => null)
+}
+const saveKey = (key, raw) => idb('readwrite', s => s.put(key, 'key')).then(() => store.set('learn.key', null), () => store.set('learn.key', keyToHash(raw)))
+const dropKey = () => { store.set('learn.key', null); return idb('readwrite', s => s.delete('key')).catch(() => {}) }
 let vault, remote, secret
 const loadVault = async () => {
-  const r = await fetch(`${BASE}/vault.json`, { cache: 'no-cache' })
+  const r = await fetch(`${BASE}/vault.json`, { cache: 'no-cache', signal: AbortSignal.timeout(15000) })
   return vault = r.ok ? await r.json() : null
 }
 async function unlock(key) {
@@ -70,10 +81,10 @@ async function unlock(key) {
 }
 async function restore() {
   const k = location.hash.match(/[#&]k=([\w-]+)/)?.[1]
-  const key = k ? await importKey(unb64(k)) : await idb('readonly', s => s.get('key')).catch(() => null)
+  const key = k ? await importKey(unb64(k)) : await loadKey()
   if (!key || !await loadVault()) return
   await unlock(key)
-  if (k) await idb('readwrite', s => s.put(key, 'key')).catch(() => {})
+  if (k) await saveKey(key, unb64(k))
 }
 
 let status = ''
@@ -183,6 +194,7 @@ async function openPage() {
   const box = $('[data-sealed]')
   if (!box) return
   const state = $('[data-sealed-state]', box)
+  if (!secret && restoreError) { state.textContent = `没能解锁（${restoreError.message}），请刷新重试。`; return }
   if (!secret) {
     const a = Object.assign(document.createElement('a'), { href: `${BASE}/settings`, textContent: '输入密码解锁' })
     a.addEventListener('click', () => { try { sessionStorage.setItem('learn.next', location.pathname) } catch {} })
@@ -191,7 +203,7 @@ async function openPage() {
   }
   state.textContent = '正在打开……'
   try {
-    const r = await fetch(box.dataset.sealed)
+    const r = await fetch(box.dataset.sealed, { signal: AbortSignal.timeout(60000) })
     if (!r.ok) throw new Error(r.status)
     // AES-GCM 验证过来源，内容就是自己加密的那一份，可以当 HTML 用。
     const t = document.createElement('template')
@@ -266,11 +278,9 @@ function fitWide() {
 }
 
 /* ---- 设置 ---- */
-async function settings() {
-  $$('[data-mode]').forEach(b => {
-    b.setAttribute('aria-pressed', (store.get('learn.mode') ?? '') === b.dataset.mode)
-    b.addEventListener('click', () => { store.set('learn.mode', b.dataset.mode || null); location.reload() })
-  })
+// 显示设置不等解锁。模式按钮的点击在 build/head.js 里处理，本脚本没运行也能切换。
+function displaySettings() {
+  $$('[data-mode]').forEach(b => b.setAttribute('aria-pressed', ink() === (b.dataset.mode === 'ink')))
   const themes = $$('[data-theme-set]')
   const showTheme = () => themes.forEach(b => b.setAttribute('aria-pressed', (store.get('learn.theme') ?? '') === b.dataset.themeSet))
   themes.forEach(b => b.addEventListener('click', () => {
@@ -285,10 +295,13 @@ async function settings() {
     const n = Math.min(1.6, Math.max(0.8, (Number(store.get('learn.size')) || 1) + Number(b.dataset.size) * 0.1)).toFixed(1)
     store.set('learn.size', n); root.style.setProperty('--size', n); dispatchEvent(new Event('learn:relayout'))
   }))
+}
+async function settings() {
   const form = $('[data-unlock]'), lock = $('[data-lock]')
   const show = () => {
     form.hidden = !vault || !!remote; lock.hidden = !remote
-    if (!vault) say('还没有设置同步，进度只存在这台设备上。')
+    if (vaultError) say(`读不到同步设置（${vaultError.message}），请刷新重试。`)
+    else if (!vault) say('还没有设置同步，进度只存在这台设备上。')
     else if (!remote) say('输入密码后，这台设备会同步进度，并能打开加密的资料。')
     else if (!status) say('已解锁，正在同步……')
     dispatchEvent(new Event('learn:relayout'))
@@ -299,7 +312,7 @@ async function settings() {
     try {
       const raw = await deriveKey(vault, form.p.value), key = await importKey(raw)
       await unlock(key)
-      await idb('readwrite', s => s.put(key, 'key')).catch(() => {})
+      await saveKey(key, raw)
       form.reset()
       if (ink()) { $('[data-pin]').hidden = false; $('[data-pin-link]').href = `${BASE}/#ink&k=${keyToHash(raw)}` }
       let next
@@ -309,9 +322,10 @@ async function settings() {
     } catch { say('密码不对。') }
   })
   lock.addEventListener('click', async () => {
-    await idb('readwrite', s => s.delete('key')); remote = secret = null; status = ''; show()
+    await dropKey(); remote = secret = null; status = ''; show()
   })
-  if (!vault) await loadVault().catch(() => {})
+  let vaultError
+  if (!vault) await loadVault().catch(e => { vaultError = e })
   show()
   if (!form.hidden && matchMedia('(hover: hover)').matches && !ink()) form.p.focus()
 }
@@ -340,7 +354,9 @@ async function searchPage() {
 setupInk()
 render()
 if (page === 'search') searchPage()
-await restore().catch(() => {})
+if (page === 'settings') displaySettings()
+let restoreError
+await restore().catch(e => { restoreError = e })
 openPage()
 if (page === 'settings') settings()
 sync()

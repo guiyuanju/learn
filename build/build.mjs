@@ -246,7 +246,7 @@ page('settings', {
 <p class="no-ink">颜色　<button type="button" data-theme-set="">跟随系统</button> <button type="button" data-theme-set="light">浅色</button> <button type="button" data-theme-set="dark">深色</button></p>
 <p>字号　<button type="button" data-size="-1">小一点</button> <button type="button" data-size="1">大一点</button></p>
 <h2>同步</h2>
-<p data-sync-state><noscript>需要 JavaScript。</noscript></p>
+<p data-sync-state><noscript>需要 JavaScript。</noscript><span class="needs-js">正在读取……</span></p>
 <form data-unlock hidden><input class="offscreen" type="text" id="username" name="username" autocomplete="username" value="learn" readonly tabindex="-1" aria-hidden="true"><input type="password" id="password" name="p" autocomplete="current-password" autocapitalize="off" aria-label="密码" placeholder="密码"> <button>解锁</button></form>
 <p><button type="button" data-lock hidden>在这台设备上锁定</button></p>
 <div data-pin hidden><h2>固定到 Kindle 主屏幕</h2>
