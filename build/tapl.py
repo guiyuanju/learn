@@ -20,7 +20,9 @@ SMALLCAPS = {'FU', 'FF', 'Fz'}
 BOLD = {'Ga', 'F6', 'F4'}
 # 符号字体里码位和字形不一致的字符。
 FIX = {('FW', '«'): '★', ('FW', '3'): '↛', ('FW', ','): '↦', ('FW', '-'): '\ue000',
-       ('FK', 'S'): '⋃', ('FK', '['): '⋃'}
+       ('FK', 'S'): '⋃', ('FK', '['): '⋃', ('FV', 'î'): '⊨',
+       **{(f, c): u for f in ('FV', 'FL', 'FD') for c, u in zip('ABCDKLPSTUVX', '𝒜ℬ𝒞𝒟𝒦ℒ𝒫𝒮𝒯𝒰𝒱𝒳')},  # 花体字母，和同名的类型变量不是一回事
+       ('FW', 'B'): '𝔹', ('FW', 'N'): 'ℕ'}
 NEG = {'<': '≮', '⊆': '⊈', '∈': '∉', '→': '↛', '⊢': '⊬'}
 LIG = {'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬀ': 'ff', 'ﬃ': 'ffi', 'ﬄ': 'ffl', '∆': 'Δ'}
 EM = 9.0  # 正文字号，缩进按它折算成 em
@@ -66,6 +68,11 @@ def page_items(page):
             near = [o for o in chars if 2 < o.y - c.y < 18 and not small(o) and o.c.strip() and min(abs(o.x0 - c.x1), abs(c.x0 - o.x1)) < 20]
             if near:
                 chars[i] = c._replace(y=min(near, key=lambda o: min(abs(o.x0 - c.x1), abs(c.x0 - o.x1))).y)
+    for i, c in enumerate(chars):  # 图 15-5 的几个下标用了正文字号
+        if c.hl and c.font == 'F8' and c.c.isdigit():
+            left = [o for o in chars if 4 < c.y - o.y < 5.5 and abs(c.x0 - o.x1) < 3]
+            if left:
+                chars[i] = c._replace(size=6, y=left[0].y + 1.3)
     hs, vs, bars = set(), set(), set()
     for m in page.get_image_info():
         x0, y0, x1, y1 = (round(v, 1) for v in m['bbox'])
@@ -137,7 +144,7 @@ def to_lines(chars):
                     break
             l.chars.append(c)
             continue
-        best = min((l for l in lines if -8 < c.y - l.y < 4),
+        best = min((l for l in lines if -8 < c.y - l.y < 5.5),
                    key=lambda l: (min([abs(c.x0 - o.x1) for o in l.chars if o.x0 < c.x0 + 1] or [99]) > 5, abs(c.y - l.y + 1.5)), default=None)
         (best.chars if best else lines.append(Line(c.y)) or lines[-1].chars).append(c)
     for c in chars:
@@ -174,8 +181,8 @@ def segments(line, gap=11):
 
 def style(c, y):
     pos = ''
-    if small(c):
-        pos = 'sub' if c.y > y + .4 else 'sup'
+    if small(c) and not (c.c in '{}' and abs(c.y - y) < .3):  # 图头里的 {} 只是字小
+        pos = 'sub' if c.y > y + .4 or c.c == '′' and c.y > y - 1 else 'sup'  # 下标里的撇号
     if c.font in MONO or c.c == 'λ':
         kind = 'code'
     elif c.font in ITALIC or (c.font == 'F1' and c.c.isalpha() and c.c.isascii()):
@@ -220,6 +227,7 @@ def render(chars, y, plain=False):
             if hl:
                 h = f'<u>{h}</u>' if hl == 'u' else f'<mark>{h}</mark>'
         out += lead + h + trail
+    out = out.replace('⇚', '<span class="both">⇚<span>⇛</span></span>')  # 三线双向箭头，没有对应的字符
     out = re.sub('(.)\u0305', lambda m: f'<span class="ov{"" if m[1].isupper() or m[1] in "bdfhklt" else " low"}">{m[1]}</span>', out)
     out = re.sub('(.)\u0302', lambda m: f'<span class="hat{"" if m[1].isupper() or m[1] in "bdfhklt" else " low"}">{m[1]}</span>', out)
     out = re.sub('\ue000\\s*→', '⟶', out)
@@ -277,13 +285,14 @@ class Rule:
     """推导规则或推导树的一层。"""
 
     def __init__(self, y, x0, x1):
-        self.y, self.x0, self.x1 = y, x0, x1
-        self.prem, self.conc, self.label, self.name, self.cy = [], '', '', '', y
+        self.y, self.x0, self.x1, self.py = y, x0, x1, 0
+        self.prem, self.above, self.conc, self.label, self.name, self.cy = [], [], '', '', '', y
 
     def html(self):
         prem = ''.join(f'<span class="p">{p.html() if isinstance(p, Rule) else p}</span>' for _, p in sorted(self.prem, key=lambda p: p[0]))
         label = f'<span class="by">{self.label}</span>' if self.label else ''
-        return f'<span class="infer"><span class="prem">{prem or "&nbsp;"}</span><span class="line">{label}</span><span class="conc">{self.conc}</span></span>'
+        above = ''.join(f'<span class="prem">{"".join(f"<span class=\"p\">{h}</span>" for h in row)}</span>' for row in self.above)
+        return f'<span class="infer">{above}<span class="prem">{prem or "&nbsp;"}</span><span class="line">{label}</span><span class="conc">{self.conc}</span></span>'
 
 
 def art_boxes(page, chars, hs, main):
@@ -369,6 +378,11 @@ def art(page, chars, box):
     return rest, f'<div class="art">{re.sub(chr(10), "", svg)}</div>'
 
 
+def is_name(q):
+    t = text_of(q.chars)
+    return t.startswith('(') and t.endswith(')') and any(c.font in SMALLCAPS for c in q.chars)
+
+
 def take_rules(lines, hs):
     rules = []
     for y, x0, x1 in hs:
@@ -383,6 +397,7 @@ def take_rules(lines, hs):
                     tmp.sort()
                     if tmp.chars:
                         r.prem += [(s.x0, render(s.chars, l.y)) for s in segments(tmp, 9)]
+                        r.py = min(r.py or l.y, l.y)
             elif y < l.y < y + 13.5:
                 got = [c for c in l.chars if inside(c, x0, x1)]
                 if got and not r.conc:
@@ -391,6 +406,27 @@ def take_rules(lines, hs):
                     tmp.chars = got
                     tmp.sort()
                     r.conc, r.cy = render(tmp.chars, l.y), l.y
+        # 前提和结论都可能占几行：行距紧挨着的归到同一条规则。
+        def barred(q, a, b):  # 中间隔着另一条横线
+            return any(a < h[0] < b and h[1] - 5 < (q.x0 + q.x1) / 2 < h[2] + 45 for h in hs)
+        for l in lines if r.conc else []:
+            if 0 < l.y - r.cy < 13.2:
+                got = [q for q in segments(l, 9) if not barred(q, r.cy, l.y) and x0 - 12 < (q.x0 + q.x1) / 2 < x1 + 12 and not is_name(q)] if l.chars else []
+                if got:
+                    r.conc += ''.join(f'<br>{render(q.chars, l.y)}' for q in got)
+                    r.cy = l.y
+                    l.chars = [c for c in l.chars if not any(c in q.chars for q in got)]
+        py, more = r.py, []
+        for l in reversed(lines) if py else []:
+            if 0 < py - l.y < 12.8 and l.chars:
+                got = [q for q in segments(l, 9) if not barred(q, l.y, py) and x0 - 12 < (q.x0 + q.x1) / 2 < x1 + 12 and not is_name(q)]
+                if got:
+                    more.insert(0, (l, got))
+                    py = l.y
+        if all(sum(c.font == 'F8' and c.c.isalpha() for q in got for c in q.chars) < 30 for _, got in more):  # 否则是上面的正文
+            for l, got in more:
+                r.above.append([render(q.chars, l.y) for q in got])
+                l.chars = [c for c in l.chars if not any(c in q.chars for q in got)]
         for o in rules[:]:
             if y - 12 < o.cy < y and x0 - 2 <= (o.x0 + o.x1) / 2 <= x1 + 2:
                 o.label = o.label or o.name  # 树里面的规则名跟着自己的横线
@@ -412,6 +448,12 @@ def take_rules(lines, hs):
                             continue
                         l.chars = [c for c in l.chars if c not in s.chars]
                         break
+        if not r.name and not r.label:  # 规则太宽时名字排在下面
+            for l in lines:
+                for q in segments(l, 9) if l.chars and r.cy < l.y < r.cy + 15.6 else []:
+                    if is_name(q) and q.x0 > x0 and not r.name and not any(r.cy < h[0] < l.y + 1 and h[1] < q.x1 and h[2] > x0 for h in hs):
+                        r.name = render(q.chars, l.y)
+                        l.chars = [c for c in l.chars if c not in q.chars]
         if r.name and any(isinstance(p, Rule) for _, p in r.prem):
             r.label, r.name = r.name, ''
         rules.append(r)
@@ -628,10 +670,12 @@ def fig_line(l, left, edge, deep):
         judge = f'<span class="judge">{render(segs[-1].chars, l.y)}</span>' if len(segs) > 1 else ''
         return f'<h4><span>{render(segs[0].chars, l.y, plain=True)}</span>{judge}</h4>'
     note = ''
-    if len(segs) > 1 and segs[-1].chars[0].font in ITALIC:
+    if segs[0].x0 - left > 20 and len(segs) == 1 and edge - segs[0].x1 < 12 and segs[0].x0 - left > 150 or len(segs) > 1 and (segs[-1].chars[0].font in ITALIC or edge - left > 300 and edge - segs[-1].x1 < 12):
         note = f'<span class="note">{render(segs[-1].chars, l.y, plain=True)}</span>'
         segs = segs[:-1]
     main = ' '.join(render(s.chars, l.y) for s in segs)
+    if not segs:
+        return f'<div class="g"><span class="lhs"></span>{note}</div>'
     depth = ' in' if segs[0].x0 - left > 20 else ''
     if not note and segs[0].x0 - deep > 4 and depth:  # 算法里更深的缩进
         depth += f'" style="padding-left:{2 + (segs[0].x0 - deep) / EM:.1f}em'
