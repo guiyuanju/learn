@@ -208,6 +208,16 @@ async function settings() {
     b.setAttribute('aria-pressed', (store.get('learn.mode') ?? '') === b.dataset.mode)
     b.addEventListener('click', () => { store.set('learn.mode', b.dataset.mode || null); location.reload() })
   })
+  const themes = $$('[data-theme-set]')
+  const showTheme = () => themes.forEach(b => b.setAttribute('aria-pressed', (store.get('learn.theme') ?? '') === b.dataset.themeSet))
+  themes.forEach(b => b.addEventListener('click', () => {
+    const t = b.dataset.themeSet
+    store.set('learn.theme', t || null)
+    root.toggleAttribute('data-theme', !!t)
+    if (t) root.dataset.theme = t
+    showTheme()
+  }))
+  showTheme()
   $$('[data-size]').forEach(b => b.addEventListener('click', () => {
     const n = Math.min(1.6, Math.max(0.8, (Number(store.get('learn.size')) || 1) + Number(b.dataset.size) * 0.1)).toFixed(1)
     store.set('learn.size', n); root.style.setProperty('--size', n); dispatchEvent(new Event('learn:relayout'))

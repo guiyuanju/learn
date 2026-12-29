@@ -230,6 +230,7 @@ page('settings', {
 <main class="read"><h1>设置</h1>
 <h2>显示</h2>
 <p><button type="button" data-mode="">普通</button> <button type="button" data-mode="ink">墨水屏</button></p>
+<p class="no-ink">颜色　<button type="button" data-theme-set="">跟随系统</button> <button type="button" data-theme-set="light">浅色</button> <button type="button" data-theme-set="dark">深色</button></p>
 <p>字号　<button type="button" data-size="-1">小一点</button> <button type="button" data-size="1">大一点</button></p>
 <h2>同步</h2>
 <p data-sync-state>需要 JavaScript。</p>
